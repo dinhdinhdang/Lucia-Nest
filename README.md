@@ -12,10 +12,32 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `app.js` – logic: menu, tìm kiếm, bộ lọc, trang sản phẩm, giỏ hàng, thanh toán, tài khoản
 - `admin.js` – trang quản trị: mở `index.html#admin`
 - `qrcode.js` – thư viện tạo mã QR (MIT)
+- `config.js` – địa chỉ máy chủ Supabase (để trống = chế độ thử)
+- `cloud.js` – nối web với Supabase: lưu sản phẩm, đơn hàng, kho; đăng nhập Admin
+- `supabase/schema.sql` – tạo bảng và quy tắc bảo mật trên Supabase
 
 ## Trang quản trị (Admin)
 Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Giao diện, Trang nội dung, Cài đặt.
-Bản này lưu thay đổi trong trình duyệt đang dùng (localStorage) và chưa có mật khẩu admin. Giai đoạn backend sẽ chuyển sang cơ sở dữ liệu trên máy chủ và thêm đăng nhập.
+Khi `config.js` còn trống: dữ liệu chỉ lưu trong trình duyệt đang dùng và Admin không cần mật khẩu (chế độ thử).
+Khi đã điền Supabase: Admin phải đăng nhập, mọi thay đổi và đơn hàng lưu trên máy chủ.
+
+## Bật dữ liệu thật + mật khẩu Admin (Supabase, miễn phí)
+1. Vào https://supabase.com, đăng ký, bấm **New project**. Chọn vùng **Southeast Asia (Singapore)**, đặt mật khẩu cơ sở dữ liệu và cất kỹ.
+2. Vào **SQL Editor** → **New query**, dán toàn bộ file `supabase/schema.sql`, bấm **Run**.
+3. Vào **Authentication → Users → Add user → Create new user**: nhập email và mật khẩu admin, tick **Auto Confirm User**.
+4. Quay lại **SQL Editor**, chạy dòng sau (thay email):
+   `insert into public.admins (email) values ('email-cua-ban@gmail.com');`
+5. Vào **Authentication → Sign In / Providers**, tắt **Allow new users to sign up** (không ai tự tạo tài khoản được).
+6. Vào **Project Settings → API**, chép **Project URL** và **anon public key** vào `config.js`. Không dùng `service_role key`.
+7. Mở web với `#admin`, đăng nhập. Lần đầu, dữ liệu cửa hàng trong trình duyệt được đưa lên máy chủ.
+
+Cách hoạt động:
+- Khách đặt hàng: máy chủ tự kiểm tra tồn kho, tính lại giá, phí ship, mã giảm giá và tạo mã đơn. Hàng được giữ ngay cho đơn, khách khác không mua trùng được.
+- Khi admin mở trang quản trị (và mỗi phút khi đang mở), đơn mới được ghi nhận vào kho: trừ tồn, tính giá vốn FIFO, cộng lượt dùng mã giảm giá.
+- Khách tra đơn bằng mã đơn + số điện thoại. Khách không xem được đơn của người khác.
+- Token hãng vận chuyển, khoá SePay/Casso và dữ liệu kho (giá vốn) chỉ admin đọc được.
+- Ảnh tải lên trong Admin được cất ở Supabase Storage (bucket `images`).
+- Gói miễn phí của Supabase tạm dừng dự án nếu 7 ngày không có ai truy cập; vào supabase.com bấm **Restore** là chạy lại.
 
 ## Trước khi bán thật
 1. Đổi tài khoản ngân hàng trong Admin → Cài đặt (hoặc `BANK` trong `data.js`).
@@ -23,7 +45,9 @@ Bản này lưu thay đổi trong trình duyệt đang dùng (localStorage) và 
 3. Giai đoạn 2 (Admin + backend) sẽ thay `data.js` bằng cơ sở dữ liệu, thêm ảnh thật, đăng nhập OTP/Google/Facebook, cổng MoMo/ZaloPay/VNPay/thẻ, API GHN/GHTK.
 
 ## Đưa lên mạng miễn phí, gắn domain sau
-Kéo thả cả thư mục vào https://app.netlify.com/drop (hoặc Cloudflare Pages / Vercel). Có link dạng `ten-shop.netlify.app` ngay, mua domain rồi gắn vào sau.
+- **GitHub Pages** (kho đang để Public): Settings → Pages → Source: *Deploy from a branch* → Branch: `main`, thư mục `/ (root)` → Save. Web chạy ở `https://dinhdinhdang.github.io/Lucia-Nest/`.
+- Hoặc **Cloudflare Pages** (chạy được cả khi kho Private): dash.cloudflare.com → Workers & Pages → Create → Pages → Connect to Git → chọn kho, Build command để trống, Output directory `/`. Có link `ten-shop.pages.dev`.
+Mua domain rồi gắn vào sau.
 
 ## Tài khoản và API cần đăng ký trước khi chạy thật
 Hầu hết cổng thanh toán yêu cầu giấy phép kinh doanh (hộ kinh doanh hoặc công ty).

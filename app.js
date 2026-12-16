@@ -32,7 +32,7 @@ const S = {
   orders: store.get('orders', []), user: store.get('user', null), addr: store.get('addr', []),
   q: '', filters: {}, sort: 'pop'
 };
-const save = () => ['cart', 'wish', 'coupon', 'orders', 'user', 'addr'].forEach(k => store.set(k, S[k]));
+const save = () => { ['cart', 'wish', 'coupon', 'orders', 'user', 'addr'].forEach(k => store.set(k, S[k])); if (window.Cloud && Cloud.admin && location.hash.startsWith('#admin')) Cloud.dirty(); };
 
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
@@ -410,12 +410,13 @@ function renderCheckout() {
     <div class="row"><span>Tạm tính</span><span>${fmt(c.sub)}</span></div>${c.disc ? `<div class="row"><span>Giảm giá</span><span>−${fmt(c.disc)}</span></div>` : ''}
     <div class="row"><span>Phí giao hàng</span><span>${prov ? (c.ship ? fmt(c.ship) : 'Miễn phí') : '—'}</span></div>
     <div class="row tot"><span>Tổng cộng</span><span style="color:var(--pink)">${fmt(c.total)}</span></div>
-    <button class="btn" form="coForm" style="width:100%">Đặt hàng</button><span class="muted">Đây là bản chạy thử, không có giao dịch thật.</span></aside></div></div>`;
+    <button class="btn" form="coForm" style="width:100%">Đặt hàng</button>${window.Cloud && Cloud.on ? '' : '<span class="muted">Đây là bản chạy thử, không có giao dịch thật.</span>'}</aside></div></div>`;
   const f = $('#coForm');
   f.onchange = e => { const fd = new FormData(f); Object.keys(CO).forEach(k => { if (fd.has(k)) CO[k] = fd.get(k); }); store.set('co', CO); if (['prov', 'pay'].includes(e.target.name)) { const y = scrollY; renderCheckout(); scrollTo(0, y); } };
   f.onsubmit = e => {
     e.preventDefault();
     if (!/^0\d{9}$/.test(CO.phone.replace(/\s/g, ''))) return toast('Số điện thoại cần 10 số, bắt đầu bằng 0');
+    if (window.Cloud && Cloud.on) return placeCloud(c);
     const code = 'LC' + Date.now().toString().slice(-6);
     for (const l of S.cart) { const p = byId(l.id), k = l.color + '|' + l.size; if ((p.stock[k] || 0) < l.qty) return toast(`${p.name} (${l.color}, ${l.size}) chỉ còn ${p.stock[k] || 0}`); }
     const items = S.cart.map(l => { const p = byId(l.id); const cogs = invOut(p, l.color + '|' + l.size, l.qty, 'ban', code); p.sold += l.qty; return { ...l, price: vPrice(p, l.size), cogs }; });
@@ -427,17 +428,32 @@ function renderCheckout() {
   };
   $('.sum').onclick = cartClicks;
 }
+// Đặt đơn lên máy chủ: máy chủ kiểm tra tồn kho, tính lại tiền và tạo mã đơn
+async function placeCloud(c) {
+  const b = $('.sum button[form="coForm"]'); if (b.disabled) return; b.disabled = true; b.textContent = 'Đang gửi đơn...';
+  try {
+    const o = await Cloud.placeOrder({ coupon: c.note ? '' : S.coupon, items: S.cart.map(l => ({ id: l.id, color: l.color, size: l.size, qty: l.qty })), pay: CO.pay, ship_to: { ...CO } });
+    S.orders.unshift(o);
+    S.cart.forEach(l => { const p = byId(l.id), k = l.color + '|' + l.size; if (p) p.stock[k] = Math.max(0, (p.stock[k] || 0) - l.qty); });
+    if (!S.addr.some(a => a.street === CO.street && a.ward === CO.ward)) S.addr.push({ name: CO.name, phone: CO.phone, prov: CO.prov, ward: CO.ward, street: CO.street });
+    if (o.total !== c.total) toast('Tổng tiền đã được cập nhật theo giá mới nhất');
+    S.cart = []; S.coupon = ''; save(); updateBadges(); location.hash = (['cod', 'bank'].includes(o.pay) ? 'order-' : 'pay-') + o.code;
+  } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Đặt hàng'; }
+}
+// Lấy trạng thái mới nhất của đơn từ máy chủ rồi vẽ lại trang nếu có thay đổi
+const refreshMine = again => { if (window.Cloud && Cloud.on && Cloud.refreshMine) Cloud.refreshMine(S).then(ch => { if (ch) { save(); again(); } }); };
 const STATUS = ['Chờ xác nhận', 'Đã xác nhận', 'Đang đóng gói', 'Đang giao hàng', 'Hoàn thành', 'Đã nhận hàng hoàn', 'Đã huỷ', 'Đang hoàn về'];
 const steps = s => s > 4 ? `<p class="stock no">${STATUS[s]}</p>` : `<div class="steps">${STATUS.slice(0, 5).map((t, i) => `<div class="${i <= s ? 'on' : ''}">${t}</div>`).join('')}</div>`;
 function trackHtml(o) {
   if (!o.tracking) return '';
   return `<div class="box"><h3>Vận chuyển: ${esc(o.carrier)} · <span style="color:var(--pinkd)">${esc(o.tracking)}</span></h3><ol class="trk">${(o.events || []).map(e => `<li><b>${esc(e.text)}</b><span class="muted">${new Date(e.at).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })}</span></li>`).join('')}</ol></div>`;
 }
-function renderOrder(code) {
+function renderOrder(code, again) {
   const o = S.orders.find(x => x.code === code); if (!o) return render404();
+  if (!again) refreshMine(() => location.hash === '#order-' + code && renderOrder(code, true));
   const unpaidOnline = o.payStatus === 'unpaid' && o.pay !== 'bank';
   app.innerHTML = `<div class="wrap page" style="max-width:820px;padding-top:30px"><h1>${o.payStatus === 'paid' ? 'Thanh toán thành công!' : 'Cảm ơn bạn đã đặt hàng!'}</h1><p>Mã đơn <b>${o.code}</b> · Tổng <b style="color:var(--pink)">${fmt(o.total)}</b> · ${esc(PAY_NAME[o.pay])} ${payBadge(o)}<br>Giao đến ${esc(o.ship_to.street)}, ${esc(o.ship_to.ward)}, ${esc(o.ship_to.prov)}</p>
-  ${o.pay === 'bank' && o.payStatus === 'unpaid' ? `<div class="qrw">${vietQR(o.total, o.code)}<div><h3>Quét mã để chuyển khoản</h3><p>Ngân hàng: <b>${esc(BANK.bank)}</b><br>Số tài khoản: <b>${esc(BANK.account)}</b><br>Chủ tài khoản: <b>${esc(BANK.owner)}</b><br>Số tiền: <b>${fmt(o.total)}</b><br>Nội dung: <b>${o.code}</b></p><p class="muted">${SETTINGS.autoBank.on ? 'Chuyển khoản đúng số tiền và nội dung, đơn sẽ tự chuyển sang Đã thanh toán sau vài giây.' : 'Shop sẽ xác nhận khi nhận được tiền.'}</p>${SETTINGS.autoBank.on ? `<button class="btn ghost sm" data-bankin="${o.code}">Bản thử: mô phỏng ngân hàng báo tiền về</button>` : ''}</div></div>` : ''}
+  ${o.pay === 'bank' && o.payStatus === 'unpaid' ? `<div class="qrw">${vietQR(o.total, o.code)}<div><h3>Quét mã để chuyển khoản</h3><p>Ngân hàng: <b>${esc(BANK.bank)}</b><br>Số tài khoản: <b>${esc(BANK.account)}</b><br>Chủ tài khoản: <b>${esc(BANK.owner)}</b><br>Số tiền: <b>${fmt(o.total)}</b><br>Nội dung: <b>${o.code}</b></p><p class="muted">${SETTINGS.autoBank.on ? 'Chuyển khoản đúng số tiền và nội dung, đơn sẽ tự chuyển sang Đã thanh toán sau vài giây.' : 'Shop sẽ xác nhận khi nhận được tiền.'}</p>${SETTINGS.autoBank.on && !(window.Cloud && Cloud.on) ? `<button class="btn ghost sm" data-bankin="${o.code}">Bản thử: mô phỏng ngân hàng báo tiền về</button>` : ''}</div></div>` : ''}
   ${unpaidOnline ? `<div class="box" style="background:var(--soft);border:0"><b>Đơn chưa được thanh toán.</b> <a class="btn sm" href="#pay-${o.code}">Thanh toán lại</a> <button class="btn ghost sm" data-tocod="${o.code}">Đổi sang COD</button></div>` : ''}
   ${o.pay === 'cod' ? '<div class="box" style="background:var(--soft);border:0">Bạn sẽ thanh toán khi nhận hàng. Shop sẽ gọi xác nhận trong 30 phút (giờ hành chính).</div>' : ''}
   <h3 style="margin-top:28px">Trạng thái đơn hàng</h3>${steps(o.status)}${trackHtml(o)}
@@ -460,7 +476,8 @@ function renderPay(code) {
 }
 
 // ---------- tài khoản ----------
-function renderAccount(tab = 'orders') {
+function renderAccount(tab = 'orders', again) {
+  if (!again && tab === 'orders') refreshMine(() => location.hash === '#account' && renderAccount(tab, true));
   if (!S.user) {
     app.innerHTML = `<div class="wrap"><form class="login" id="login"><h1 style="font-size:34px">Đăng nhập</h1><p class="muted">Tích điểm, theo dõi đơn hàng và lưu sổ địa chỉ.</p>
       <label class="fl">Email hoặc số điện thoại<input name="id" required></label>
@@ -574,6 +591,8 @@ function route() {
 addEventListener('hashchange', route);
 window.LN = { vsku,  setMeta, cleanPath, clip, postCover, mdLite, payBadge, trackHtml, $, $$, app, fmt, esc, norm, byId, catOf, stars, totalStock, toast, mix, bag, pbag, photo, pimg, save, S, route, applyTheme, STATUS, steps, store };
 $('#nl').onsubmit = e => { e.preventDefault(); e.target.reset(); toast('Cảm ơn bạn đã đăng ký nhận ưu đãi!'); };
-if (SETTINGS.ga4 && /^G-[A-Z0-9]+$/.test(SETTINGS.ga4)) { const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + SETTINGS.ga4; document.head.appendChild(g); window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', SETTINGS.ga4); }
-applyTheme(); renderCart(); route();
+(window.Cloud ? Cloud.ready : Promise.resolve()).then(() => {
+  if (SETTINGS.ga4 && /^G-[A-Z0-9]+$/.test(SETTINGS.ga4)) { const g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + SETTINGS.ga4; document.head.appendChild(g); window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', SETTINGS.ga4); }
+  applyTheme(); renderCart(); route();
+});
 }

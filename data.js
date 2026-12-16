@@ -160,22 +160,39 @@ function invOut(p, key, qty, type, ref) {
 const lotAvg = (p, key) => { const ls = INV.lots.filter(l => l.pid === p.id && l.key === key && l.left > 0), n = ls.reduce((a, l) => a + l.left, 0); return n ? Math.round(ls.reduce((a, l) => a + l.left * l.cost, 0) / n) : defCost(p); };
 
 // ---------- Lưu dữ liệu Admin ----------
-// Bản chạy thử lưu trong trình duyệt (localStorage). Giai đoạn backend sẽ lưu vào cơ sở dữ liệu trên máy chủ.
+// Luôn lưu một bản trong trình duyệt (localStorage). Khi đã cấu hình Supabase (config.js),
+// cloud.js đọc/ghi dữ liệu thật trên máy chủ, bản trong trình duyệt chỉ là bản dự phòng.
 const DB_KEY = 'lumi_db';
 const replaceArr = (arr, v) => { if (Array.isArray(v)) arr.splice(0, arr.length, ...v); };
 const replaceObj = (obj, v) => { if (v && typeof v === 'object') { Object.keys(obj).forEach(k => delete obj[k]); Object.assign(obj, v); } };
+const dbSnapshot = () => ({ channels: CHANNELS, seo: SEO, blog: BLOG, inv: INV, products: PRODUCTS, coupons: COUPONS, pages: PAGES, slides: SLIDES, theme: THEME, brands: BRANDS, cats: CATS, colors: COLORS, bank: BANK, ship: SHIP_FEE, settings: SETTINGS, size_adj: SIZE_ADJ, provinces: PROVINCES });
 function saveDB() {
-  try { localStorage.setItem(DB_KEY, JSON.stringify({ channels: CHANNELS, seo: SEO, blog: BLOG, inv: INV, products: PRODUCTS, coupons: COUPONS, pages: PAGES, slides: SLIDES, theme: THEME, brands: BRANDS, cats: CATS, colors: COLORS, bank: BANK, ship: SHIP_FEE, settings: SETTINGS })); return true; }
-  catch (e) { return false; }
+  let ok = true;
+  try { localStorage.setItem(DB_KEY, JSON.stringify(dbSnapshot())); } catch (e) { ok = false; }
+  if (window.Cloud && Cloud.on) { Cloud.dirty(); return true; }
+  return ok;
 }
 function resetDB() { try { localStorage.removeItem(DB_KEY); } catch (e) {} }
-(() => {
-  let d = {};
-  try { d = JSON.parse(localStorage.getItem(DB_KEY)) || {}; } catch (e) {}
+function applyDB(d) {
+  d = d || {};
   replaceArr(PRODUCTS, d.products); replaceArr(SLIDES, d.slides); replaceArr(BRANDS, d.brands); replaceArr(CATS, d.cats);
   replaceObj(COUPONS, d.coupons); replaceObj(PAGES, d.pages); replaceObj(THEME, d.theme); replaceObj(COLORS, d.colors);
   replaceObj(BANK, d.bank); replaceObj(SHIP_FEE, d.ship); if (d.settings) Object.assign(SETTINGS, d.settings);
   replaceArr(CHANNELS, d.channels); replaceObj(SEO, d.seo); replaceArr(BLOG, d.blog); replaceObj(INV, d.inv);
+  replaceObj(SIZE_ADJ, d.size_adj); replaceArr(PROVINCES, d.provinces);
   if ((SETTINGS.migr || 0) < 2) { SETTINGS.gateways = { momo: false, zalopay: false, vnpay: false, card: false }; SETTINGS.carriers = { 'SPX Express': { on: true, token: '', shop: '', test: true }, ...SETTINGS.carriers }; SETTINGS.autoBank = SETTINGS.autoBank || { on: true, provider: 'SePay', key: '' }; SETTINGS.migr = 2; }
   invInit();
+}
+(() => {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(DB_KEY)) || {}; } catch (e) {}
+  applyDB(d);
 })();
+// Xuất kho cho đơn khách đặt trên web khi đã có máy chủ: máy chủ đã giữ hàng cho đơn,
+// admin ghi nhận chính thức (trừ tồn, giá vốn FIFO, lịch sử kho) khi mở trang quản trị.
+function invTakeOrder(o) {
+  if (!o.pending || o.invDone) return;
+  o.items.forEach(l => { const p = PRODUCTS.find(x => x.id === l.id); if (p) { l.cogs = invOut(p, l.color + '|' + l.size, l.qty, 'ban', o.code); p.sold = (p.sold || 0) + l.qty; } });
+  if (o.coupon && COUPONS[o.coupon]) COUPONS[o.coupon].used = (COUPONS[o.coupon].used || 0) + 1;
+  o.invDone = true;
+}
