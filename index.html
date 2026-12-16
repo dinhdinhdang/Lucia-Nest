@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucia Nest – Túi xách &amp; đồ xinh</title>
+<meta name="claude:search" content="Bản chạy thử website Lucia Nest bán túi xách nữ tông cam san hô trên nền kem. Người xem duyệt trang chủ, mega menu, tìm kiếm gợi ý, lọc sản phẩm theo giá, màu, kích thước, xem chi tiết túi, thêm vào giỏ hàng trượt và thanh toán COD hoặc mã VietQR. Giống một cửa hàng thời trang trực tuyến.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="promo">Miễn phí giao hàng cho đơn từ 799.000₫ · Nhập <b>LUCIA10</b> giảm 10% đơn đầu tiên</div>
+<header class="hdr">
+  <div class="wrap hdr-in">
+    <button class="icon only-m" id="menuBtn" aria-label="Mở menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <a class="logo" href="#home" aria-label="Lucia Nest"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="12.5" cy="14" rx="4" ry="5" fill="#fff3e6" stroke="currentColor" stroke-width="1.5"/><ellipse cx="19.5" cy="14.5" rx="4" ry="5" fill="#fff3e6" stroke="currentColor" stroke-width="1.5"/><path d="M3 15c1 9 7 13 13 13s12-4 13-13z" fill="currentColor"/><path d="M6 19c6 2 14 2 20 0M8 23c5 1.5 11 1.5 16 0" stroke="#fff" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>Lucia<span>Nest</span></a>
+    <nav class="nav only-d" id="nav"></nav>
+    <div class="search" id="searchBox">
+      <input id="q" type="search" placeholder="Tìm túi tote, đeo chéo, clutch..." autocomplete="off" aria-label="Tìm kiếm">
+      <div class="ac" id="ac" hidden></div>
+    </div>
+    <div class="tools">
+      <a class="icon" href="#account" aria-label="Tài khoản"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></a>
+      <a class="icon" href="#wishlist" aria-label="Yêu thích"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.6-9 9-9 9z"/></svg><i id="wlCount" hidden></i></a>
+      <button class="icon" id="cartBtn" aria-label="Giỏ hàng"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><i id="cartCount" hidden></i></button>
+    </div>
+  </div>
+  <div class="mega" id="mega" hidden></div>
+</header>
+<main id="app"></main>
+<footer class="ftr">
+  <div class="wrap ftr-in">
+    <div><a class="logo" href="#home" aria-label="Lucia Nest"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="12.5" cy="14" rx="4" ry="5" fill="#fff3e6" stroke="currentColor" stroke-width="1.5"/><ellipse cx="19.5" cy="14.5" rx="4" ry="5" fill="#fff3e6" stroke="currentColor" stroke-width="1.5"/><path d="M3 15c1 9 7 13 13 13s12-4 13-13z" fill="currentColor"/><path d="M6 19c6 2 14 2 20 0M8 23c5 1.5 11 1.5 16 0" stroke="#fff" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>Lucia<span>Nest</span></a><p>Túi xách, phụ kiện và những món đồ xinh, tối giản cho mỗi ngày.</p><p class="muted">Hình ảnh và sản phẩm trên trang là dữ liệu mẫu. <a href="#admin" style="display:inline;text-decoration:underline">Trang quản trị</a></p></div>
+    <div><h4>Mua sắm</h4><a href="#c-new">Hàng mới về</a><a href="#c-best">Bán chạy</a><a href="#c-sale">Khuyến mãi</a><a href="#c-all">Tất cả sản phẩm</a></div>
+    <div><h4>Hỗ trợ</h4><div id="ftPages"></div></div>
+    <div><h4>Nhận ưu đãi</h4><form id="nl" class="nl"><input type="email" placeholder="Email của bạn" required aria-label="Email"><button>Đăng ký</button></form><p class="pay">COD · VietQR · MoMo · ZaloPay · VNPay · Visa/Master</p></div>
+  </div>
+</footer>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="cart" aria-label="Giỏ hàng" hidden></aside>
+<aside class="drawer left" id="mnav" aria-label="Menu" hidden></aside>
+<div class="toast" id="toast" hidden></div>
+<script src="qrcode.js"></script>
+<script src="data.js"></script>
+<script src="admin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
