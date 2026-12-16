@@ -42,7 +42,9 @@
     return ses.access_token;
   }
   async function api(path, opt = {}) {
-    const r = await fetch(URL_ + path, { ...opt, headers: { apikey: KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+    // Khoá publishable (sb_publishable_...) chỉ gửi ở apikey; Authorization chỉ dùng cho phiên đăng nhập admin
+    const t = await token(), auth_ = t !== KEY ? { Authorization: 'Bearer ' + t } : {};
+    const r = await fetch(URL_ + path, { ...opt, headers: { apikey: KEY, ...auth_, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
     const txt = await r.text();
     let j = null; try { j = txt ? JSON.parse(txt) : null; } catch (e) {}
     if (!r.ok) { const e = new Error((j && (j.message || j.error)) || txt || ('HTTP ' + r.status)); e.status = r.status; throw e; }

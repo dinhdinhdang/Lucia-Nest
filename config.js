@@ -4,6 +4,6 @@
 // "anon public key" được phép để công khai: quyền truy cập do các quy tắc trong supabase/schema.sql quyết định.
 // TUYỆT ĐỐI KHÔNG dán "service_role key" vào đây.
 window.LUCIA_CONFIG = {
-  supabaseUrl: '',      // ví dụ: 'https://abcdxyz.supabase.co'
-  supabaseAnonKey: ''   // ví dụ: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9....'
+  supabaseUrl: 'https://mgvpxvlaknbxbhmqzbuv.supabase.co',
+  supabaseAnonKey: 'sb_publishable_J_ETJ4yAhnuMmgtkrDw1Rw_O05WOCfI' // khoá publishable, được phép công khai
 };
