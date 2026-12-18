@@ -422,3 +422,4 @@ input[type=color]{padding:4px;height:46px}
 .vout{width:100%;max-height:420px;background:#000;border-radius:10px;margin-bottom:8px}
 @media(max-width:1000px){.vs{grid-template-columns:1fr}.vs-l{position:static}}
 .vs-r .pr .btn{white-space:nowrap}
+.vvo{list-style:none;padding:0;margin:10px 0;display:grid;gap:4px;font-size:14px;max-height:240px;overflow:auto}.vvo li{display:flex;gap:8px;align-items:baseline;border-bottom:1px solid var(--line);padding:4px 0}.vvo li span{margin-left:auto;white-space:nowrap;color:var(--mut);font-size:13px}.vvo li.ok span{color:#147a50}.vvo li.warn span{color:#e07b00}

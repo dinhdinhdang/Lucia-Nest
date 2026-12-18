@@ -1,6 +1,6 @@
-// Supabase Edge Function "ai": gọi Claude cho trang Admin (dịch phụ đề, đọc chữ Trung trên khung hình).
-// Chỉ admin đã đăng nhập gọi được. Khoá Claude cất ở Supabase (Edge Functions → Secrets → ANTHROPIC_API_KEY),
-// không bao giờ nằm trong trình duyệt.
+// Supabase Edge Function "ai" cho trang Admin: dịch phụ đề, đọc chữ Trung trên khung hình (Claude)
+// và đọc phụ đề tiếng Việt thành giọng nói (FPT.AI). Chỉ admin đã đăng nhập gọi được.
+// Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, FPT_API_KEY. Không bao giờ nằm trong trình duyệt.
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 
 const MODEL = "claude-opus-5-5";
@@ -53,13 +53,55 @@ const OCR_SYS =
   "Chép lại đúng chữ Trung trong từng ảnh (bỏ chữ mờ ở nền, bỏ logo và watermark như 抖音). " +
   "Ảnh không có chữ thì trả về chuỗi rỗng. Trả về đúng một mục cho mỗi ảnh, theo thứ tự.";
 
+// Giọng đọc tiếng Việt của FPT.AI (https://docs.fpt.ai/docs/en/speech/api/text-to-speech)
+const FPT_VOICES = ["banmai", "lannhi", "leminh", "myan", "thuminh", "giahuy", "linhsan"];
+function toBase64(buf: Uint8Array) {
+  let s = "";
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+async function fptSpeak(text: string, voice: string, speed: number) {
+  const key = Deno.env.get("FPT_API_KEY");
+  if (!key) throw new Error("no_fpt_key");
+  const r = await fetch("https://api.fpt.ai/hmi/tts/v5", {
+    method: "POST",
+    headers: { api_key: key, voice, speed: String(speed), format: "mp3", "Cache-Control": "no-cache" },
+    body: text,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error !== 0 || !j.async) throw new Error("fpt: " + (j.message || r.status));
+  // FPT trả về link file; file có sau vài giây nên hỏi lại đến khi tải được (tối đa khoảng 2 phút)
+  for (let i = 0; i < 60; i++) {
+    await new Promise((ok) => setTimeout(ok, i < 5 ? 1000 : 2000));
+    const a = await fetch(j.async);
+    if (a.ok) {
+      const buf = new Uint8Array(await a.arrayBuffer());
+      if (buf.length > 1000) return buf;
+    } else await a.body?.cancel();
+  }
+  throw new Error("fpt_timeout");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method" }, 405);
-  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "no_key" }, 500);
   if (!(await isAdmin(req))) return json({ error: "not_admin" }, 403);
-  let body: { task?: string; lines?: string[]; images?: string[]; note?: string };
+  let body: { task?: string; lines?: string[]; images?: string[]; note?: string; text?: string; voice?: string; speed?: number };
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
+
+  if (body.task === "tts") {
+    const text = String(body.text || "").trim().slice(0, 2000), voice = FPT_VOICES.includes(String(body.voice)) ? String(body.voice) : "banmai";
+    const speed = Math.max(-3, Math.min(3, Math.round(Number(body.speed) || 0)));
+    if (text.length < 3) return json({ error: "too_short" }, 400);
+    try {
+      return json({ audio: toBase64(await fptSpeak(text, voice, speed)), mime: "audio/mpeg" });
+    } catch (e) {
+      console.error(e);
+      const m = String((e as Error).message || e);
+      return json({ error: m }, m === "no_fpt_key" ? 500 : 502);
+    }
+  }
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "no_key" }, 500);
 
   try {
     if (body.task === "translate") {
