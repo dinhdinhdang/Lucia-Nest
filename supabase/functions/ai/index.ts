@@ -107,7 +107,7 @@ async function gemini(path: string, body: unknown, tries = 3) {
     const j = await r.json().catch(() => ({}));
     if (r.ok) return j;
     const err = Object.assign(new Error("gemini: " + (j.error?.message || r.status)), { status: r.status });
-    if (!busy(r.status) || i >= tries - 1) throw err;
+    if (!busy(r.status) || i >= tries - 1 || /per day|quota/i.test(String(j.error?.message))) throw err;
     await new Promise((ok) => setTimeout(ok, 1500 * (i + 1) + Math.random() * 500));
   }
 }
@@ -123,16 +123,52 @@ async function geminiClone(name: string, source: string, consent: string) {
   if (!id) throw new Error("gemini: no voice id");
   return id;
 }
-async function geminiSpeak(text: string, voice: string, style: string) {
+// Gói miễn phí giới hạn số lượt mỗi ngày theo TỪNG model, nên hết lượt model này thì chuyển sang model khác.
+// Giọng mô phỏng chỉ chạy trên các model 3.8; giọng có sẵn chạy được cả model cũ.
+const TTS_INTERACTIONS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
+const TTS_LEGACY = ["gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"];
+const outOfQuota = (e: unknown) => [429, 404, 503].includes((e as { status?: number }).status || 0);
+async function speakInteractions(model: string, text: string, voice: string, style: string) {
   const j = await gemini("/interactions", {
-    model: GEMINI_TTS_MODEL,
+    model,
     input: [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style }] }] }],
     response_format: { type: "audio" },
     generation_config: { speech_config: [{ voice }] },
-  });
+  }, 1);
   const audio = findObjs(j, (x) => x.type === "audio" && typeof x.data === "string").pop();
   if (!audio) throw new Error("gemini: no audio");
   return { audio: audio.data as string, mime: String(audio.mime_type || audio.mimeType || "audio/wav") };
+}
+// Model cũ trả về PCM 16-bit thô, bọc thêm đầu WAV để trình duyệt phát được
+function pcmToWav(b64: string, rate: number) {
+  const pcm = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), out = new Uint8Array(44 + pcm.length), v = new DataView(out.buffer);
+  const str = (o: number, t: string) => { for (let i = 0; i < t.length; i++) out[o + i] = t.charCodeAt(i); };
+  str(0, "RIFF"); v.setUint32(4, 36 + pcm.length, true); str(8, "WAVE"); str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, pcm.length, true); out.set(pcm, 44);
+  let bin = ""; for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function speakLegacy(model: string, text: string, voice: string, style: string) {
+  const j = await gemini(`/models/${model}:generateContent`, {
+    contents: [{ parts: [{ text: `${style}. Đọc đúng câu sau bằng tiếng Việt: ${text}` }] }],
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
+  }, 1);
+  const d = j.candidates?.[0]?.content?.parts?.find((p: { inlineData?: unknown }) => p.inlineData)?.inlineData;
+  if (!d?.data) throw new Error("gemini: no audio");
+  const mime = String(d.mimeType || "");
+  if (/wav|mpeg|mp3/.test(mime)) return { audio: d.data as string, mime };
+  return { audio: pcmToWav(d.data, Number((/rate=(\d+)/.exec(mime) || [])[1]) || 24000), mime: "audio/wav" };
+}
+async function geminiSpeak(text: string, voice: string, style: string) {
+  const prebuilt = !/^voice/.test(voice);
+  const plan: [string, boolean][] = [...TTS_INTERACTIONS.map((m): [string, boolean] => [m, false]), ...(prebuilt ? TTS_LEGACY.map((m): [string, boolean] => [m, true]) : [])];
+  let last: unknown;
+  for (const [model, legacy] of plan) {
+    try { return legacy ? await speakLegacy(model, text, voice, style) : await speakInteractions(model, text, voice, style); } catch (e) {
+      last = e; if (!outOfQuota(e)) throw e;
+    }
+  }
+  throw Object.assign(new Error("quota: " + String((last as Error)?.message || last)), { status: 429 });
 }
 
 // Đọc chữ và dịch bằng Gemini (gói miễn phí của Google AI Studio). Dùng khi chưa có khoá Claude.
