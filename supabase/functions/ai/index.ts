@@ -1,5 +1,5 @@
 // Supabase Edge Function "ai" cho trang Admin: dịch phụ đề, đọc chữ Trung trên khung hình (Claude, hoặc Gemini khi chưa có khoá Claude)
-// và đọc phụ đề tiếng Việt thành giọng nói: giọng AI có sẵn (Google Cloud Text-to-Speech) hoặc giọng mô phỏng
+// và đọc phụ đề tiếng Việt thành giọng nói: giọng AI có sẵn (Gemini hoặc Google Cloud Text-to-Speech) hoặc giọng mô phỏng
 // theo giọng thật của một người (Gemini voice replication). Chỉ admin đã đăng nhập gọi được.
 // Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, GOOGLE_TTS_KEY, GEMINI_API_KEY. Không bao giờ nằm trong trình duyệt.
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
@@ -158,9 +158,11 @@ Deno.serve(async (req) => {
         return json({ id: await geminiClone(String(body.name || "Giọng của tôi").slice(0, 60), src, con) });
       }
       const text = String(body.text || "").trim().slice(0, 2000);
-      if (/^voice(key)?_[\w-]+$/.test(String(body.voice))) {
+      // Giọng mô phỏng (voice_...) hoặc giọng Gemini có sẵn (gemini:Kore, gemini:Puck...)
+      const gv = String(body.voice || ""), gname = /^voice(key)?_[\w-]+$/.test(gv) ? gv : (/^gemini:([A-Za-z]{2,20})$/.exec(gv) || [])[1];
+      if (gname) {
         if (!text) return json({ error: "too_short" }, 400);
-        return json(await geminiSpeak(text, String(body.voice), String(body.style || "").slice(0, 300) || "Giọng tự nhiên, vui vẻ, như đang giới thiệu sản phẩm"));
+        return json(await geminiSpeak(text, gname, String(body.style || "").slice(0, 300) || "Nói tiếng Việt tự nhiên, vui vẻ, như đang giới thiệu sản phẩm"));
       }
       const voice = /^vi-VN-[\w-]+$/.test(String(body.voice)) ? String(body.voice) : "vi-VN-Wavenet-A";
       const rate = Math.max(0.7, Math.min(1.4, Number(body.rate) || 1));
