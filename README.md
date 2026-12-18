@@ -56,7 +56,10 @@ Cài một lần:
 1. Supabase → **SQL Editor** → dán toàn bộ `supabase/viral.sql` → **Run**.
 2. Tải thư mục `viral-worker` về máy Windows, đặt cạnh `config.js` (tải cả kho code dạng ZIP là được). Nếu để chỗ khác thì đổi tên `worker.env.example` thành `worker.env` và điền địa chỉ Supabase.
 3. Bấm đúp `viral-worker/cai-dat.bat`, chờ hiện "Xong!".
-4. Bấm đúp `viral-worker/chay.bat`, nhập email + mật khẩu admin của web (chỉ hỏi lần đầu; máy chỉ lưu phiên đăng nhập, không lưu mật khẩu).
+4. Bấm đúp `viral-worker/bat-tu-dong.bat`, nhập email + mật khẩu admin của web (chỉ hỏi lần đầu; máy chỉ lưu phiên đăng nhập, không lưu mật khẩu). Máy thu thập chạy ngầm, không có cửa sổ, và tự bật mỗi khi mở máy Windows, nên không cần mở `chay.bat` nữa.
+   - Tắt hẳn: `tat-tu-dong.bat`. Xem lỗi: `xem-nhat-ky.bat` (mở file `worker.log`).
+   - Muốn xem nó đang làm gì: chạy `tat-tu-dong.bat` rồi mở `chay.bat` (có cửa sổ đen). Hai chế độ không chạy cùng lúc được.
+   - Máy tính phải đang bật (không ngủ) thì lệnh từ Admin mới chạy; lệnh gửi lúc máy tắt sẽ chờ và tự chạy khi máy bật lại.
 5. Vào Admin → Video viral, bấm **Mở cửa sổ đăng nhập Douyin/RedNote**, quét QR bằng app điện thoại. Đăng nhập được giữ cho các lần sau.
 
 Dùng:
@@ -66,7 +69,7 @@ Dùng:
 - **Thống kê**: so sánh chủ đề (tổng thích, trung bình mỗi video, cao nhất) và 30 hashtag nổi bật.
 
 Lưu ý:
-- Giữ cửa sổ đen và cửa sổ trình duyệt của công cụ mở khi đang tìm hoặc tải. Nếu trang hỏi captcha, giải trong cửa sổ đó (công cụ chờ 60 giây).
+- Giữ cửa sổ trình duyệt của công cụ mở khi đang tìm hoặc tải (cửa sổ này tự hiện khi có lệnh). Nếu trang hỏi captcha, giải trong cửa sổ đó (công cụ chờ 60 giây).
 - Máy thu thập tự giãn mỗi lần tìm cách nhau ít nhất 30 giây để tránh bị khoá tài khoản. Nên dùng tài khoản Douyin/RedNote phụ.
 - Gói miễn phí Supabase cho 1 GB và tối đa 50 MB mỗi file. Video lớn hơn chỉ nằm trên máy tính (`Downloads\ViralVideos`). Sửa xong nên bấm **Xoá file** để giải phóng chỗ (tab Thống kê có hiện dung lượng đang dùng).
 - RedNote thường không cho biết ngày đăng trong kết quả tìm, nên lọc theo ngày chỉ chính xác với Douyin.

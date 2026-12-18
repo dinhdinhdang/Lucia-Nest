@@ -79,9 +79,10 @@ function help() {
   <p>Douyin và RedNote chặn máy chủ nước ngoài, nên phần lấy dữ liệu chạy trên máy tính của bạn, bằng trình duyệt Edge/Chrome thật đã đăng nhập. Trang này chỉ gửi lệnh và hiển thị kết quả.</p>
   <ol><li>Tải thư mục <b>viral-worker</b> trong kho code (cùng chỗ với <code>config.js</code>) về máy Windows.</li>
   <li>Bấm đúp <b>cai-dat.bat</b> (lần đầu, chờ đến khi hiện "Xong!").</li>
-  <li>Bấm đúp <b>chay.bat</b>, nhập email và mật khẩu admin của web (chỉ hỏi lần đầu).</li>
+  <li>Bấm đúp <b>bat-tu-dong.bat</b>, nhập email và mật khẩu admin của web (chỉ hỏi lần đầu). Từ giờ máy thu thập chạy ngầm, không có cửa sổ, và tự bật mỗi khi mở máy. Muốn tắt: <b>tat-tu-dong.bat</b>. Muốn chạy có cửa sổ để xem đang làm gì: đóng chế độ ngầm rồi mở <b>chay.bat</b>.</li>
   <li>Quay lại đây bấm <b>Mở cửa sổ đăng nhập</b>, quét QR Douyin và RedNote bằng app điện thoại. Đăng nhập được giữ cho các lần sau.</li></ol>
-  <p class="muted">Giữ cửa sổ đen và cửa sổ trình duyệt của công cụ mở khi đang tìm hoặc tải. Nếu trang hỏi captcha, giải trong cửa sổ đó, công cụ chờ tối đa 60 giây. Mỗi lần tìm cách nhau ít nhất 30 giây để tránh bị khoá tài khoản.</p>`);
+  <p class="muted">Đã bật tự chạy mà ở đây vẫn báo "đang tắt": máy tính đang tắt/ngủ, hoặc phiên đăng nhập admin hết hạn. Bấm <b>xem-nhat-ky.bat</b> để xem lỗi, hết hạn thì bấm lại <b>bat-tu-dong.bat</b>.</p>
+  <p class="muted">Giữ cửa sổ trình duyệt của công cụ mở khi đang tìm hoặc tải. Nếu trang hỏi captcha, giải trong cửa sổ đó, công cụ chờ tối đa 60 giây. Mỗi lần tìm cách nhau ít nhất 30 giây để tránh bị khoá tài khoản.</p>`);
 }
 
 // ---------- khung chung ----------

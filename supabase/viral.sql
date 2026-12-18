@@ -163,3 +163,8 @@ drop policy if exists "admin sua video viral" on storage.objects;
 create policy "admin sua video viral" on storage.objects for update to authenticated using (bucket_id = 'viral' and public.is_admin());
 drop policy if exists "admin xoa video viral" on storage.objects;
 create policy "admin xoa video viral" on storage.objects for delete to authenticated using (bucket_id = 'viral' and public.is_admin());
+
+-- ---------- Quyền cho tài khoản đăng nhập (dự án Supabase mới không tự cấp; RLS ở trên vẫn chỉ cho admin) ----------
+grant select, insert, update, delete on public.viral_videos, public.viral_hot, public.viral_jobs, public.viral_worker to authenticated;
+grant usage, select on sequence public.viral_hot_id_seq, public.viral_jobs_id_seq to authenticated;
+grant execute on function public.viral_save(jsonb), public.viral_set_vi(jsonb), public.viral_forget(text), public.viral_stats(text) to authenticated;
