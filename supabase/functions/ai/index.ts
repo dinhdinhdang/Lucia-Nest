@@ -1,4 +1,4 @@
-// Supabase Edge Function "ai" cho trang Admin: dịch phụ đề, đọc chữ Trung trên khung hình (Claude)
+// Supabase Edge Function "ai" cho trang Admin: dịch phụ đề, đọc chữ Trung trên khung hình (Claude, hoặc Gemini khi chưa có khoá Claude)
 // và đọc phụ đề tiếng Việt thành giọng nói: giọng AI có sẵn (Google Cloud Text-to-Speech) hoặc giọng mô phỏng
 // theo giọng thật của một người (Gemini voice replication). Chỉ admin đã đăng nhập gọi được.
 // Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, GOOGLE_TTS_KEY, GEMINI_API_KEY. Không bao giờ nằm trong trình duyệt.
@@ -129,6 +129,19 @@ async function geminiSpeak(text: string, voice: string, style: string) {
   return { audio: audio.data as string, mime: String(audio.mime_type || audio.mimeType || "audio/wav") };
 }
 
+// Đọc chữ và dịch bằng Gemini (gói miễn phí của Google AI Studio). Dùng khi chưa có khoá Claude.
+const GEMINI_TEXT_MODEL = "gemini-3.6-flash";
+async function askGemini(system: string, parts: Record<string, unknown>[], schema: Record<string, unknown>) {
+  const j = await gemini(`/models/${GEMINI_TEXT_MODEL}:generateContent`, {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: schema },
+  });
+  const text = (j.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
+  if (!text) throw new Error("gemini: " + (j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || "empty"));
+  return JSON.parse(text);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method" }, 405);
@@ -159,22 +172,31 @@ Deno.serve(async (req) => {
       return json({ error: m }, m === "no_google_key" || m === "no_gemini_key" ? 500 : 502);
     }
   }
-  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "no_key" }, 500);
+  // Có khoá Claude thì dùng Claude, không thì dùng Gemini (GEMINI_API_KEY)
+  const useClaude = !!Deno.env.get("ANTHROPIC_API_KEY");
+  if (!useClaude && !Deno.env.get("GEMINI_API_KEY")) return json({ error: "no_key" }, 500);
+  const by = useClaude ? "AI Claude" : "AI Gemini";
+  const arr = (k: string) => ({ type: "object", properties: { [k]: { type: "array", items: { type: "string" } } }, required: [k] });
 
   try {
     if (body.task === "translate") {
       const lines = (body.lines || []).slice(0, 300).map((s) => String(s).slice(0, 500));
-      if (!lines.length) return json({ vi: [] });
-      const out = await ask(
-        TRANSLATE_SYS + (body.note ? " Ghi chú của shop: " + String(body.note).slice(0, 500) : ""),
-        [{ type: "text", text: JSON.stringify({ lines }) }],
-        { type: "object", properties: { vi: { type: "array", items: { type: "string" } } }, required: ["vi"], additionalProperties: false },
-      );
-      return json({ vi: lines.map((_, i) => out.vi[i] ?? "") });
+      if (!lines.length) return json({ vi: [], by });
+      const sys = TRANSLATE_SYS + (body.note ? " Ghi chú của shop: " + String(body.note).slice(0, 500) : "");
+      const out = useClaude
+        ? await ask(sys, [{ type: "text", text: JSON.stringify({ lines }) }], { ...arr("vi"), additionalProperties: false })
+        : await askGemini(sys, [{ text: JSON.stringify({ lines }) }], arr("vi"));
+      return json({ vi: lines.map((_, i) => out.vi?.[i] ?? ""), by });
     }
     if (body.task === "ocr") {
       const images = (body.images || []).slice(0, 40);
-      if (!images.length) return json({ zh: [] });
+      if (!images.length) return json({ zh: [], by });
+      if (!useClaude) {
+        const parts: Record<string, unknown>[] = [];
+        images.forEach((b64, i) => { parts.push({ text: `Ảnh ${i + 1}:` }); parts.push({ inline_data: { mime_type: "image/jpeg", data: b64 } }); });
+        const out = await askGemini(OCR_SYS, parts, arr("zh"));
+        return json({ zh: images.map((_, i) => out.zh?.[i] ?? ""), by });
+      }
       const content: Anthropic.Beta.BetaContentBlockParam[] = [];
       images.forEach((b64, i) => {
         content.push({ type: "text", text: `Ảnh ${i + 1}:` });
@@ -183,7 +205,7 @@ Deno.serve(async (req) => {
       const out = await ask(OCR_SYS, content, {
         type: "object", properties: { zh: { type: "array", items: { type: "string" } } }, required: ["zh"], additionalProperties: false,
       });
-      return json({ zh: images.map((_, i) => out.zh[i] ?? "") });
+      return json({ zh: images.map((_, i) => out.zh[i] ?? ""), by });
     }
     return json({ error: "bad_task" }, 400);
   } catch (e) {

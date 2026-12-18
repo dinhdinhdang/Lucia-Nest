@@ -52,7 +52,8 @@ Sửa video gốc Douyin/1688 thành video tiếng Việt để đăng TikTok, R
 Cách đọc chữ và dịch:
 - **Miễn phí trên máy**: đọc chữ bằng Tesseract (tải về trình duyệt lần đầu khoảng 20 MB). Đọc được phụ đề rõ, chữ kiểu cách hay nền rối thì hay sai vài chữ, bạn sửa tay.
 - **Dịch**: nếu chưa cài AI, web thử trình dịch có sẵn của Chrome, không được thì mở bảng "Dán bản dịch tay" (có nút mở Google Dịch).
-- **AI Claude (chính xác hơn nhiều)**: đọc chữ và dịch giọng văn bán hàng. Cần cài hàm `ai` trên Supabase một lần:
+- **AI Gemini (miễn phí, chính xác hơn nhiều)**: nếu đã có khoá `GEMINI_API_KEY` (xem phần giọng mô phỏng bên dưới) mà chưa có khoá Claude, hàm `ai` tự dùng Gemini của Google để đọc chữ Trung và dịch. Gói miễn phí của Google AI Studio đủ dùng cho vài chục video mỗi ngày, chỉ cần dán lại hàm `ai` bản mới rồi bấm **Deploy**. Lưu ý: ở gói miễn phí, Google có thể dùng nội dung gửi lên để cải thiện sản phẩm.
+- **AI Claude (chính xác hơn nhiều, trả phí)**: có khoá Claude thì hàm `ai` ưu tiên dùng Claude. đọc chữ và dịch giọng văn bán hàng. Cần cài hàm `ai` trên Supabase một lần:
   1. Lấy khoá API ở https://console.anthropic.com → API Keys (cần nạp tiền; đọc chữ và dịch một video 1 phút tốn khoảng vài nghìn đồng).
   2. Supabase → **Edge Functions → Secrets** → thêm `ANTHROPIC_API_KEY` = khoá vừa lấy.
   3. Supabase → **Edge Functions → Deploy a new function → Via Editor**, đặt tên `ai`, dán toàn bộ file `supabase/functions/ai/index.ts`, bấm **Deploy**.

@@ -345,7 +345,7 @@ function toSegments(samples, step, dur) {
 async function translate(lines) {
   const C = window.Cloud, errs = [];
   if (C && C.on && C.admin && C.fn) {
-    try { const r = await C.fn('ai', { task: 'translate', lines }); if (r && r.vi) return { vi: r.vi, by: 'AI Claude' }; } catch (e) { errs.push(e.status === 404 ? 'chưa cài hàm AI trên Supabase' : (e.message || '').includes('no_key') ? 'chưa thêm khoá ANTHROPIC_API_KEY' : 'AI lỗi: ' + e.message); }
+    try { const r = await C.fn('ai', { task: 'translate', lines }); if (r && r.vi) return { vi: r.vi, by: r.by || 'AI' }; } catch (e) { errs.push(e.status === 404 ? 'chưa cài hàm AI trên Supabase' : (e.message || '').includes('no_key') ? 'chưa thêm khoá GEMINI_API_KEY hoặc ANTHROPIC_API_KEY' : 'AI lỗi: ' + e.message); }
   } else errs.push('AI chỉ chạy khi web đã nối Supabase');
   if ('Translator' in self) {
     try {
@@ -477,7 +477,7 @@ async function editor(id) {
     if (tab === 'subs') panel.innerHTML = `
       <div class="box"><h3>1. Lấy chữ Trung trên video</h3>
       ${P.regions.length ? `<div class="fg"><label class="fl">Đọc chữ trong<select id="oReg">${P.regions.map((r, i) => `<option value="${r.id}" ${opt(r.id, sel)}>Vùng che ${i + 1}</option>`).join('')}</select></label>
-      <label class="fl">Cách đọc<select id="oEng"><option value="tess">Miễn phí trên máy (nhanh, kém chính xác hơn)</option><option value="ai" ${window.Cloud && Cloud.on ? 'selected' : ''}>AI Claude (chính xác, cần cài hàm AI)</option></select></label></div>
+      <label class="fl">Cách đọc<select id="oEng"><option value="tess">Miễn phí trên máy (nhanh, kém chính xác hơn)</option><option value="ai" ${window.Cloud && Cloud.on ? 'selected' : ''}>AI Gemini hoặc Claude (chính xác, cần cài hàm AI)</option></select></label></div>
       <div class="pr"><button class="btn sm" id="oRun">Đọc chữ Trung</button><span class="muted" id="oMsg"></span></div><div class="vbar" id="oBar" hidden><i></i></div>` : '<p class="muted">Vào tab <b>Che chữ Trung</b> vẽ khung quanh dòng chữ Trung trước, rồi quay lại đây để máy tự đọc chữ trong khung đó. Hoặc tự thêm dòng bên dưới.</p>'}
       </div>
       <div class="box"><h3>2. Dịch và sửa phụ đề (${P.subs.length} dòng)</h3>
