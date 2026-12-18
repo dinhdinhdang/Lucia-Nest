@@ -738,11 +738,18 @@ async function editor(id) {
     try {
       msg.textContent = 'Đang xem từng đoạn video...'; const step = 0.5, samples = await sampleRegion(P, url, reg, step, prog(0, 0.3));
       msg.textContent = `Đang đọc chữ (${samples.length} khung khác nhau)...`;
-      if (eng === 'ai') await ocrAI(samples, prog(0.3, 1)); else await ocrTesseract(samples, prog(0.3, 1));
+      let usedFree = eng !== 'ai';
+      if (eng === 'ai') {
+        try { await ocrAI(samples, prog(0.3, 1)); } catch (e) {
+          if (e.status === 404) throw e;
+          console.warn(e); usedFree = true; msg.textContent = 'AI đang bận nên tạm đọc bằng cách miễn phí trên máy...'; await ocrTesseract(samples, prog(0.3, 1));
+          toast('AI đang quá tải, đã đọc bằng cách miễn phí trên máy. Lát nữa bạn có thể bấm đọc lại bằng AI');
+        }
+      } else await ocrTesseract(samples, prog(0.3, 1));
       const segs = toSegments(samples, step, P.dur);
       if (!segs.length) { msg.textContent = 'Không thấy chữ Trung trong vùng này. Thử vẽ khung sát dòng chữ hơn, hoặc đổi cách đọc.'; return; }
       P.subs = P.subs.filter(s => s.vi && !s.zh).concat(segs); changed(true); toast(`Đã đọc được ${segs.length} dòng chữ Trung`);
-      if (eng === 'ai' || P.subs.some(s => s.zh && !s.vi)) runTranslate();
+      if (!usedFree || P.subs.some(s => s.zh && !s.vi)) runTranslate();
     } catch (err) {
       console.warn(err); const m = $('#oMsg'); if (m) m.textContent = err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README). Hãy chọn cách đọc miễn phí.' : 'Lỗi: ' + (err.message || err);
     } finally { busy = false; const bb = $('#oBar'); if (bb) bb.hidden = true; }
