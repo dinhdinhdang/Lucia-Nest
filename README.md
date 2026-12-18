@@ -60,7 +60,9 @@ Cách đọc chữ và dịch:
   Hoặc dùng Supabase CLI: `supabase secrets set ANTHROPIC_API_KEY=...` rồi `supabase functions deploy ai`.
   Chỉ tài khoản admin đã đăng nhập mới gọi được hàm này; khoá Claude nằm trên Supabase, không lộ ra trình duyệt.
 
-**Giọng đọc AI tiếng Việt** (tab Âm thanh & nhạc): đọc từng dòng phụ đề tiếng Việt thành giọng nói bằng Google Cloud, đặt đúng thời điểm, nhạc tự nhỏ lại khi đang đọc. Dòng nào đọc dài hơn phụ đề sẽ được báo, có nút kéo dài phụ đề cho vừa. Giọng WaveNet miễn phí 4 triệu ký tự mỗi tháng (một video ngắn chỉ vài trăm ký tự). Cần cài một lần:
+**Giọng AI Gemini** (tab Âm thanh & nhạc, mặc định): 30 giọng nam nữ có sẵn của Gemini đọc được tiếng Việt, chỉ cần khoá `GEMINI_API_KEY` (cách lấy ở phần giọng mô phỏng bên dưới), không cần gắn thẻ Google Cloud. Nếu chưa có khoá `GOOGLE_TTS_KEY`, web tự ẩn các giọng Google Cloud.
+
+**Giọng đọc Google Cloud** (không bắt buộc): đọc từng dòng phụ đề tiếng Việt thành giọng nói bằng Google Cloud, đặt đúng thời điểm, nhạc tự nhỏ lại khi đang đọc. Dòng nào đọc dài hơn phụ đề sẽ được báo, có nút kéo dài phụ đề cho vừa. Giọng WaveNet miễn phí 4 triệu ký tự mỗi tháng (một video ngắn chỉ vài trăm ký tự). Cần cài một lần:
   1. Vào https://console.cloud.google.com, đăng nhập Gmail, tạo dự án mới (Select a project → New project), rồi gắn thẻ thanh toán (Billing). Google chỉ thu tiền khi dùng quá phần miễn phí.
   2. Ô tìm kiếm trên cùng gõ **Cloud Text-to-Speech API**, mở ra và bấm **Enable**.
   3. Vào **APIs & Services → Credentials → Create credentials → API key**, sao chép khoá. Bấm vào khoá vừa tạo, phần **API restrictions** chọn **Restrict key** và chỉ tick **Cloud Text-to-Speech API**, bấm Save.
