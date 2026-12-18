@@ -561,7 +561,7 @@ async function editor(id) {
         ${cur ? `<p class="muted">Đang dùng giọng mô phỏng <b>${esc(cur.name)}</b>, tạo ngày ${new Date(cur.at).toLocaleDateString('vi-VN')}. <button class="lnk" id="voDelMine">Bỏ giọng này khỏi danh sách</button></p>` : ''}
         ${lines.length ? `<div class="pr" style="margin-top:10px"><button class="btn sm" id="voGen" ${need ? '' : 'disabled'}>${need ? `Tạo giọng đọc (${need} dòng)` : 'Đã có giọng cho mọi dòng'}</button><span class="muted" id="voMsg"></span></div>
         <ul class="vvo">${lines.map(s => { const c = clipOf(P, s), len = s.e - s.s; return `<li class="${c ? (c.dur > len + 0.15 ? 'warn' : 'ok') : ''}"><button class="lnk" data-go="${s.s}">${fmtT(s.s)}</button> ${esc(s.vi.trim().slice(0, 60))}<span>${c ? (c.dur > len + 0.15 ? `đọc ${c.dur}s, dài hơn phụ đề ${len.toFixed(1)}s` : `✓ ${c.dur}s`) : 'chưa có giọng'}</span></li>`; }).join('')}</ul>
-        ${long.length ? '<button class="lnk" id="voFit">Kéo dài các dòng phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
+        ${long.length ? '<button class="lnk" id="voFit">Tự xếp lại phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
         <p class="muted">Giọng Gemini và giọng mô phỏng dùng khoá <b>GEMINI_API_KEY</b>${googleOff ? '' : ', giọng Google Cloud (Chirp, Neural2, WaveNet) cần thêm khoá <b>GOOGLE_TTS_KEY</b>'} trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
   }
   async function genVoices() {
@@ -576,10 +576,19 @@ async function editor(id) {
     else toast('Đã tạo giọng đọc. Bấm ▶ để nghe thử');
     if (tab === 'audio') render(); timeline();
   }
+  // Xếp lại phụ đề cho vừa giọng đọc: dòng nào đọc dài thì kéo dài ra, các dòng sau dời lùi lại để giọng không chồng lên nhau
   function fitVoices() {
     const lines = P.subs.filter(s => (s.vi || '').trim()).sort((a, b) => a.s - b.s);
-    lines.forEach((s, i) => { const c = clipOf(P, s); if (!c) return; const next = lines[i + 1] ? lines[i + 1].s : P.dur; s.e = +Math.max(s.e, Math.min(next, s.s + c.dur + 0.15)).toFixed(2); });
-    changed(true); audioChanged();
+    let t = 0, moved = 0;
+    lines.forEach(s => {
+      const c = clipOf(P, s), len = Math.max(s.e - s.s, c ? c.dur + 0.15 : 0), start = Math.max(s.s, t);
+      if (start > s.s + 0.01) moved++;
+      s.s = +start.toFixed(2); s.e = +(start + len).toFixed(2); t = s.e + 0.05;
+    });
+    const over = lines.length ? lines[lines.length - 1].e - P.dur : 0;
+    if (over > 0.05) { const last = lines[lines.length - 1]; last.e = +Math.max(last.s + 0.3, P.dur).toFixed(2); }
+    changed(true); audioChanged(); render();
+    toast(over > 0.05 ? `Giọng đọc dài hơn video ${over.toFixed(1)} giây. Chọn tốc độ "Hơi nhanh" rồi tạo lại giọng, hoặc rút gọn vài câu` : moved ? `Đã kéo dài phụ đề và dời ${moved} dòng sau lùi lại cho vừa giọng đọc` : 'Đã kéo dài phụ đề cho vừa giọng đọc');
   }
   // ----- tạo giọng mô phỏng: ghi âm giọng mẫu + lời đồng ý -----
   const CL = { src: null, con: null, rec: null };
