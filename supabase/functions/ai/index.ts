@@ -99,11 +99,17 @@ function findObjs(o: unknown, ok: (x: Record<string, unknown>) => boolean, out: 
   for (const v of Object.values(o as Record<string, unknown>)) findObjs(v, ok, out, depth + 1);
   return out;
 }
-async function gemini(path: string, body: unknown) {
-  const r = await fetch(GEMINI + path, { method: "POST", headers: { "x-goog-api-key": geminiKey(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error("gemini: " + (j.error?.message || r.status));
-  return j;
+// Google hay báo quá tải (503) hoặc hết lượt tạm thời (429): chờ chút rồi thử lại
+const busy = (status: number) => status === 503 || status === 429 || status === 500;
+async function gemini(path: string, body: unknown, tries = 3) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(GEMINI + path, { method: "POST", headers: { "x-goog-api-key": geminiKey(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    const err = Object.assign(new Error("gemini: " + (j.error?.message || r.status)), { status: r.status });
+    if (!busy(r.status) || i >= tries - 1) throw err;
+    await new Promise((ok) => setTimeout(ok, 1500 * (i + 1) + Math.random() * 500));
+  }
 }
 async function geminiClone(name: string, source: string, consent: string) {
   const j = await gemini("/voices", {
@@ -130,13 +136,21 @@ async function geminiSpeak(text: string, voice: string, style: string) {
 }
 
 // Đọc chữ và dịch bằng Gemini (gói miễn phí của Google AI Studio). Dùng khi chưa có khoá Claude.
-const GEMINI_TEXT_MODEL = "gemini-3.6-flash";
+// Model chính quá tải thì chuyển sang model dự phòng
+const GEMINI_TEXT_MODELS = ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 async function askGemini(system: string, parts: Record<string, unknown>[], schema: Record<string, unknown>) {
-  const j = await gemini(`/models/${GEMINI_TEXT_MODEL}:generateContent`, {
+  const req = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: "user", parts }],
     generationConfig: { responseMimeType: "application/json", responseSchema: schema },
-  });
+  };
+  let j;
+  for (let i = 0; ; i++) {
+    try { j = await gemini(`/models/${GEMINI_TEXT_MODELS[i]}:generateContent`, req, 2); break; } catch (e) {
+      const st = (e as { status?: number }).status || 0;
+      if (i >= GEMINI_TEXT_MODELS.length - 1 || !(busy(st) || st === 404)) throw e;
+    }
+  }
   const text = (j.candidates?.[0]?.content?.parts || []).map((p: { text?: string }) => p.text || "").join("");
   if (!text) throw new Error("gemini: " + (j.candidates?.[0]?.finishReason || j.promptFeedback?.blockReason || "empty"));
   return JSON.parse(text);

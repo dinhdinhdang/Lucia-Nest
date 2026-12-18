@@ -558,10 +558,11 @@ async function editor(id) {
         <label class="fl">Tốc độ đọc<select data-vo="speed">${SPEEDS.map(([k, t]) => `<option value="${k}" ${k === vo.speed ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="fl">Âm lượng giọng<input type="range" min="0" max="2" step="0.05" data-vo="vol" value="${vo.vol}"></label>
         <label class="tg"><input type="checkbox" data-vo="duck" ${vo.duck ? 'checked' : ''}> Nhạc tự nhỏ lại khi đang đọc</label></div>
+        <div class="pr" style="margin-top:8px"><button class="btn ghost sm" id="voTry">▶ Nghe thử giọng này</button><span class="muted" id="voTryMsg">Đọc một câu mẫu với giọng và tốc độ đang chọn</span></div>
         ${cur ? `<p class="muted">Đang dùng giọng mô phỏng <b>${esc(cur.name)}</b>, tạo ngày ${new Date(cur.at).toLocaleDateString('vi-VN')}. <button class="lnk" id="voDelMine">Bỏ giọng này khỏi danh sách</button></p>` : ''}
         ${lines.length ? `<div class="pr" style="margin-top:10px"><button class="btn sm" id="voGen" ${need ? '' : 'disabled'}>${need ? `Tạo giọng đọc (${need} dòng)` : 'Đã có giọng cho mọi dòng'}</button><span class="muted" id="voMsg"></span></div>
         <ul class="vvo">${lines.map(s => { const c = clipOf(P, s), len = s.e - s.s; return `<li class="${c ? (c.dur > len + 0.15 ? 'warn' : 'ok') : ''}"><button class="lnk" data-go="${s.s}">${fmtT(s.s)}</button> ${esc(s.vi.trim().slice(0, 60))}<span>${c ? (c.dur > len + 0.15 ? `đọc ${c.dur}s, dài hơn phụ đề ${len.toFixed(1)}s` : `✓ ${c.dur}s`) : 'chưa có giọng'}</span></li>`; }).join('')}</ul>
-        ${long.length ? '<button class="lnk" id="voFit">Kéo dài các dòng phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
+        ${long.length ? '<button class="lnk" id="voFit">Tự xếp lại phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
         <p class="muted">Giọng Gemini và giọng mô phỏng dùng khoá <b>GEMINI_API_KEY</b>${googleOff ? '' : ', giọng Google Cloud (Chirp, Neural2, WaveNet) cần thêm khoá <b>GOOGLE_TTS_KEY</b>'} trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
   }
   async function genVoices() {
@@ -576,10 +577,47 @@ async function editor(id) {
     else toast('Đã tạo giọng đọc. Bấm ▶ để nghe thử');
     if (tab === 'audio') render(); timeline();
   }
+  // Xếp lại phụ đề cho vừa giọng đọc: dòng nào đọc dài thì kéo dài ra, các dòng sau dời lùi lại để giọng không chồng lên nhau
   function fitVoices() {
     const lines = P.subs.filter(s => (s.vi || '').trim()).sort((a, b) => a.s - b.s);
-    lines.forEach((s, i) => { const c = clipOf(P, s); if (!c) return; const next = lines[i + 1] ? lines[i + 1].s : P.dur; s.e = +Math.max(s.e, Math.min(next, s.s + c.dur + 0.15)).toFixed(2); });
-    changed(true); audioChanged();
+    let t = 0, moved = 0;
+    lines.forEach(s => {
+      const c = clipOf(P, s), len = Math.max(s.e - s.s, c ? c.dur + 0.15 : 0), start = Math.max(s.s, t);
+      if (start > s.s + 0.01) moved++;
+      s.s = +start.toFixed(2); s.e = +(start + len).toFixed(2); t = s.e + 0.05;
+    });
+    const over = lines.length ? lines[lines.length - 1].e - P.dur : 0;
+    if (over > 0.05) { const last = lines[lines.length - 1]; last.e = +Math.max(last.s + 0.3, P.dur).toFixed(2); }
+    changed(true); audioChanged(); render();
+    toast(over > 0.05 ? `Giọng đọc dài hơn video ${over.toFixed(1)} giây. Chọn tốc độ "Hơi nhanh" rồi tạo lại giọng, hoặc rút gọn vài câu` : moved ? `Đã kéo dài phụ đề và dời ${moved} dòng sau lùi lại cho vừa giọng đọc` : 'Đã kéo dài phụ đề cho vừa giọng đọc');
+  }
+  // ----- nghe thử giọng: đọc một câu mẫu, lưu lại để lần sau nghe ngay không tốn lượt -----
+  const TRY_TEXT = 'Xin chào cả nhà! Mẫu túi này vừa về, da mềm, màu siêu xinh. Ai thích thì nhắn shop liền nha!';
+  let tryAudio = null;
+  async function tryVoice(btn) {
+    const msg = $('#voTryMsg'), C = window.Cloud, v = P.voice.voice, sp = P.voice.speed;
+    if (tryAudio && !tryAudio.paused) { tryAudio.pause(); tryAudio = null; btn.textContent = '▶ Nghe thử giọng này'; return; }
+    const fk = 'preview-' + hashStr(v + '|' + sp + '|' + TRY_TEXT);
+    let blob = await Store.file(fk).catch(() => null);
+    if (!blob) {
+      if (!(C && C.on && C.admin && C.fn)) { msg.textContent = 'Nghe thử chỉ chạy khi web đã nối Supabase và đăng nhập admin.'; return; }
+      btn.disabled = true; msg.textContent = 'Đang tạo câu mẫu...';
+      try {
+        const r = await C.fn('ai', { task: 'tts', text: TRY_TEXT, voice: v, rate: (SPEEDS.find(x => x[0] === sp) || [0, '', 1])[2], style: isMine(v) || isGem(v) ? STYLE(sp) : undefined });
+        if (!r || !r.audio) throw new Error((r && r.error) || 'Không nhận được giọng đọc');
+        const bin = atob(r.audio), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        blob = new Blob([u8], { type: r.mime || 'audio/mpeg' }); await Store.putFile(fk, blob).catch(() => {});
+      } catch (e) {
+        const m = String(e.message || e); btn.disabled = false;
+        msg.textContent = e.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README).' : m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase.' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase.' : 'Chưa tạo được câu mẫu: ' + m;
+        return;
+      }
+      btn.disabled = false;
+    }
+    if (tryAudio) tryAudio.pause();
+    const u = URL.createObjectURL(blob); tryAudio = new Audio(u); tryAudio.volume = Math.min(1, P.voice.vol);
+    tryAudio.onended = () => { btn.textContent = '▶ Nghe thử giọng này'; URL.revokeObjectURL(u); };
+    btn.textContent = '■ Dừng'; msg.textContent = '"' + TRY_TEXT + '"'; tryAudio.play().catch(() => { msg.textContent = 'Trình duyệt chặn phát âm thanh, bấm lại lần nữa nhé'; });
   }
   // ----- tạo giọng mô phỏng: ghi âm giọng mẫu + lời đồng ý -----
   const CL = { src: null, con: null, rec: null };
@@ -717,6 +755,7 @@ async function editor(id) {
     if (b.dataset.rec) return toggleRec(b.dataset.rec, b);
     if (b.id === 'cvMake') return makeClone();
     if (b.id === 'voDelMine') { saveMyVoices(myVoices().filter(v => v.id !== P.voice.voice)); P.voice.voice = DEF_VOICE; audioChanged(); render(); return; }
+    if (b.id === 'voTry') return tryVoice(b);
     if (b.id === 'voGen') return genVoices();
     if (b.id === 'voFit') return fitVoices();
     if (b.hasAttribute('data-mnone')) { P.music.mode = 'none'; audioChanged(); render(); return; }
@@ -738,11 +777,18 @@ async function editor(id) {
     try {
       msg.textContent = 'Đang xem từng đoạn video...'; const step = 0.5, samples = await sampleRegion(P, url, reg, step, prog(0, 0.3));
       msg.textContent = `Đang đọc chữ (${samples.length} khung khác nhau)...`;
-      if (eng === 'ai') await ocrAI(samples, prog(0.3, 1)); else await ocrTesseract(samples, prog(0.3, 1));
+      let usedFree = eng !== 'ai';
+      if (eng === 'ai') {
+        try { await ocrAI(samples, prog(0.3, 1)); } catch (e) {
+          if (e.status === 404) throw e;
+          console.warn(e); usedFree = true; msg.textContent = 'AI đang bận nên tạm đọc bằng cách miễn phí trên máy...'; await ocrTesseract(samples, prog(0.3, 1));
+          toast('AI đang quá tải, đã đọc bằng cách miễn phí trên máy. Lát nữa bạn có thể bấm đọc lại bằng AI');
+        }
+      } else await ocrTesseract(samples, prog(0.3, 1));
       const segs = toSegments(samples, step, P.dur);
       if (!segs.length) { msg.textContent = 'Không thấy chữ Trung trong vùng này. Thử vẽ khung sát dòng chữ hơn, hoặc đổi cách đọc.'; return; }
       P.subs = P.subs.filter(s => s.vi && !s.zh).concat(segs); changed(true); toast(`Đã đọc được ${segs.length} dòng chữ Trung`);
-      if (eng === 'ai' || P.subs.some(s => s.zh && !s.vi)) runTranslate();
+      if (!usedFree || P.subs.some(s => s.zh && !s.vi)) runTranslate();
     } catch (err) {
       console.warn(err); const m = $('#oMsg'); if (m) m.textContent = err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README). Hãy chọn cách đọc miễn phí.' : 'Lỗi: ' + (err.message || err);
     } finally { busy = false; const bb = $('#oBar'); if (bb) bb.hidden = true; }
@@ -775,7 +821,7 @@ async function editor(id) {
     finally { busy = false; xa.close(); xctl.cancel = null; const b2 = $('#xRun'); if (b2) b2.disabled = false; const c2 = $('#xCancel'); if (c2) c2.hidden = true; const bb = $('#xBar'); if (bb) bb.hidden = true; }
   }
 
-  cleanup = () => { stopRec(); playing = false; cancelAnimationFrame(raf); stopAudio(); if (ac) ac.close(); if (xctl.cancel) xctl.cancel(); V.pause(); V.remove(); document.removeEventListener('keydown', onKey); clearTimeout(saveT); Store.put(P); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  cleanup = () => { stopRec(); if (tryAudio) tryAudio.pause(); playing = false; cancelAnimationFrame(raf); stopAudio(); if (ac) ac.close(); if (xctl.cancel) xctl.cancel(); V.pause(); V.remove(); document.removeEventListener('keydown', onKey); clearTimeout(saveT); Store.put(P); setTimeout(() => URL.revokeObjectURL(url), 1000); };
   size(); render(); timeline();
   await once(V, 'loadeddata').catch(() => toast('Trình duyệt không phát được video này. Thử Chrome, hoặc đổi video sang mp4 (H.264).'));
   draw(); head(); mixdown(P).catch(() => {});
