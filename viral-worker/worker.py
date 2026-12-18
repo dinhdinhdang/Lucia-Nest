@@ -343,6 +343,9 @@ def main():
         setup_hidden_log()
     if not LOGIN_ONLY:
         lock = single_instance()
+        while lock is None and HIDDEN:  # đang có bản khác (vd cửa sổ chay.bat): chờ nó tắt rồi tự chạy thay
+            time.sleep(60)
+            lock = single_instance()
         if lock is None:
             msg = "Máy thu thập đang chạy rồi (có thể đang chạy ngầm), không cần mở thêm."
             log(msg)
