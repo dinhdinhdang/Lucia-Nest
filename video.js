@@ -827,6 +827,8 @@ async function editor(id) {
   draw(); head(); mixdown(P).catch(() => {});
 }
 
+// Trang khác (vd Video viral) đưa một file video thẳng vào Studio: tạo dự án mới rồi mở trình chỉnh sửa
+window.videoAddFile = addVideo;
 window.renderVideo = (h, kit) => {
   K = kit; if (cleanup) { const c = cleanup; cleanup = null; c(); }
   const id = h.slice('admin-video-'.length);

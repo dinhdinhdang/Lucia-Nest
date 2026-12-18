@@ -16,10 +16,13 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `cloud.js` – nối web với Supabase: lưu sản phẩm, đơn hàng, kho; đăng nhập Admin
 - `supabase/schema.sql` – tạo bảng và quy tắc bảo mật trên Supabase
 - `video.js` – Studio Video trong Admin (bỏ giọng Trung, nhạc nền, che chữ Trung, phụ đề Việt, xuất video)
+- `viral.js` – Video viral trong Admin (bảng hot, tìm, kho, thống kê video Douyin/RedNote, chuyển thẳng sang Studio Video)
+- `supabase/viral.sql` – bảng dữ liệu cho Video viral
+- `viral-worker/` – máy thu thập chạy trên máy tính của bạn (Python + Edge/Chrome)
 - `supabase/functions/ai/index.ts` – hàm AI trên Supabase: dịch phụ đề, đọc chữ Trung (Claude), giọng đọc tiếng Việt (Google Cloud)
 
 ## Trang quản trị (Admin)
-Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Studio Video, Giao diện, Trang nội dung, Cài đặt.
+Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Video viral, Studio Video, Giao diện, Trang nội dung, Cài đặt.
 Khi `config.js` còn trống: dữ liệu chỉ lưu trong trình duyệt đang dùng và Admin không cần mật khẩu (chế độ thử).
 Khi đã điền Supabase: Admin phải đăng nhập, mọi thay đổi và đơn hàng lưu trên máy chủ.
 
@@ -40,6 +43,36 @@ Cách hoạt động:
 - Token hãng vận chuyển, khoá SePay/Casso và dữ liệu kho (giá vốn) chỉ admin đọc được.
 - Ảnh tải lên trong Admin được cất ở Supabase Storage (bucket `images`).
 - Gói miễn phí của Supabase tạm dừng dự án nếu 7 ngày không có ai truy cập; vào supabase.com bấm **Restore** là chạy lại.
+
+## Video viral Douyin / RedNote (Admin → Video viral)
+Tìm video đang viral trên Douyin và RedNote (Xiaohongshu), lưu vào kho, so sánh chủ đề, rồi tải bản không watermark và mở thẳng trong Studio Video để sửa.
+
+Douyin và RedNote chặn máy chủ nước ngoài và hay hỏi captcha, nên phần lấy dữ liệu chạy trên **máy tính của bạn** bằng trình duyệt Edge/Chrome thật đã đăng nhập. Trang Admin chỉ gửi lệnh và hiển thị kết quả:
+```
+Admin → Video viral ──lệnh──▶ Supabase (viral_jobs) ◀──nhận lệnh── Máy thu thập (viral-worker, máy tính của bạn)
+                     ◀──kết quả, video── (viral_videos, viral_hot, Storage 'viral') ◀──ghi── 
+```
+Cài một lần:
+1. Supabase → **SQL Editor** → dán toàn bộ `supabase/viral.sql` → **Run**.
+2. Tải thư mục `viral-worker` về máy Windows, đặt cạnh `config.js` (tải cả kho code dạng ZIP là được). Nếu để chỗ khác thì đổi tên `worker.env.example` thành `worker.env` và điền địa chỉ Supabase.
+3. Bấm đúp `viral-worker/cai-dat.bat`, chờ hiện "Xong!".
+4. Bấm đúp `viral-worker/chay.bat`, nhập email + mật khẩu admin của web (chỉ hỏi lần đầu; máy chỉ lưu phiên đăng nhập, không lưu mật khẩu).
+5. Vào Admin → Video viral, bấm **Mở cửa sổ đăng nhập Douyin/RedNote**, quét QR bằng app điện thoại. Đăng nhập được giữ cho các lần sau.
+
+Dùng:
+- **Chủ đề hot**: lấy bảng hot search của Douyin/RedNote, xem chủ đề nào lên/xuống hạng so với lần trước, dịch sang tiếng Việt (cần hàm AI), bấm "Lấy video viral →" để gom video của chủ đề đó.
+- **Tìm video**: gõ từ khoá tiếng Trung (hoặc bấm gợi ý), chọn số bài 30–200.
+- **Kho video**: lọc theo chủ đề, nền tảng, lượt thích, ngày đăng; sắp xếp theo thích, tương tác (thích + bình luận×3 + chia sẻ×5 + lưu×2), bình luận, chia sẻ, lưu. Bấm **Tải và sửa trong Studio**: máy thu thập tải bản không watermark nét nhất, đưa lên web, rồi trang tự mở video đó trong Studio Video.
+- **Thống kê**: so sánh chủ đề (tổng thích, trung bình mỗi video, cao nhất) và 30 hashtag nổi bật.
+
+Lưu ý:
+- Giữ cửa sổ đen và cửa sổ trình duyệt của công cụ mở khi đang tìm hoặc tải. Nếu trang hỏi captcha, giải trong cửa sổ đó (công cụ chờ 60 giây).
+- Máy thu thập tự giãn mỗi lần tìm cách nhau ít nhất 30 giây để tránh bị khoá tài khoản. Nên dùng tài khoản Douyin/RedNote phụ.
+- Gói miễn phí Supabase cho 1 GB và tối đa 50 MB mỗi file. Video lớn hơn chỉ nằm trên máy tính (`Downloads\ViralVideos`). Sửa xong nên bấm **Xoá file** để giải phóng chỗ (tab Thống kê có hiện dung lượng đang dùng).
+- RedNote thường không cho biết ngày đăng trong kết quả tìm, nên lọc theo ngày chỉ chính xác với Douyin.
+- Ảnh bìa Douyin là link có hạn, có thể mất sau một thời gian; bấm "Tìm lại" chủ đề để làm mới.
+- Douyin/RedNote đổi web thường xuyên; nếu một chức năng ngừng chạy, cửa sổ đen sẽ ghi lỗi để sửa.
+- Chỉ dùng video để tham khảo xu hướng. Muốn đăng lại video của người khác cần xin phép tác giả.
 
 ## Studio Video (Admin → Studio Video)
 Sửa video gốc Douyin/1688 thành video tiếng Việt để đăng TikTok, Reels, Facebook. Mọi thứ chạy ngay trong trình duyệt (nên dùng Chrome hoặc Edge trên máy tính), video lưu trong trình duyệt của máy đang dùng, không tải lên máy chủ.
@@ -74,7 +107,7 @@ Cách đọc chữ và dịch:
   2. Supabase → **Edge Functions → Secrets** → thêm `GEMINI_API_KEY` = khoá vừa sao chép.
   3. Mở hàm `ai` trong Supabase, dán lại toàn bộ file `supabase/functions/ai/index.ts` bản mới, bấm **Deploy**.
 
-Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài.
+Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài. Video lấy từ Admin → Video viral được đưa thẳng vào Studio (xem phần trên).
 
 ## Trước khi bán thật
 1. Đổi tài khoản ngân hàng trong Admin → Cài đặt (hoặc `BANK` trong `data.js`).
