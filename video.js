@@ -13,10 +13,14 @@ const MOODS = {
   soi: { name: 'Sôi động', hint: 'flash sale, video nhanh, nhiều cảnh', bpm: 126, prog: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], drums: 'four', lead: 'saw', bass: 'off' },
   sang: { name: 'Sang trọng', hint: 'túi da, hàng cao cấp, quà tặng', bpm: 92, prog: [[62, 65, 69, 72], [55, 59, 65, 69], [60, 64, 67, 71], [57, 61, 64, 67]], drums: 'soft', lead: 'piano', pad: 1, bass: 'root' }
 };
-const VOICES = { lannhi: 'Lan Nhi (nữ, miền Nam)', linhsan: 'Linh San (nữ, miền Nam)', banmai: 'Ban Mai (nữ, miền Bắc)', thuminh: 'Thu Minh (nữ, miền Bắc)', leminh: 'Lê Minh (nam, miền Bắc)', myan: 'Mỹ An (nữ, miền Trung)', giahuy: 'Gia Huy (nam, miền Trung)' };
-const SPEEDS = [[-2, 'Chậm'], [-1, 'Hơi chậm'], [0, 'Bình thường'], [1, 'Hơi nhanh'], [2, 'Nhanh']];
+// Giọng Google Cloud tiếng Việt. Danh sách thật được tải từ Google khi mở tab (hàm ai, việc 'voices'); đây là danh sách dự phòng.
+let VOICES = [['vi-VN-Wavenet-A', 'FEMALE'], ['vi-VN-Wavenet-B', 'MALE'], ['vi-VN-Wavenet-C', 'FEMALE'], ['vi-VN-Wavenet-D', 'MALE'], ['vi-VN-Neural2-A', 'FEMALE'], ['vi-VN-Neural2-D', 'MALE'], ['vi-VN-Standard-A', 'FEMALE'], ['vi-VN-Standard-B', 'MALE']].map(([name, gender]) => ({ name, gender })), voicesLoaded = false;
+const VTYPES = [['Chirp3-HD', 'Chirp 3 HD: giống người thật nhất (miễn phí 1 triệu ký tự/tháng)'], ['Neural2', 'Neural2: rất tự nhiên (miễn phí 1 triệu ký tự/tháng)'], ['Wavenet', 'WaveNet: tự nhiên (miễn phí 4 triệu ký tự/tháng)'], ['Standard', 'Standard: cơ bản (miễn phí 4 triệu ký tự/tháng)']];
+const vType = n => (VTYPES.find(([k]) => n.includes('-' + k + '-')) || ['', 'Khác'])[0];
+const vLabel = v => v.name.replace(/^vi-VN-/, '').replace(/^(Chirp3-HD|Neural2|Wavenet|Standard)-/, '') + (v.gender === 'MALE' ? ' · nam' : v.gender === 'FEMALE' ? ' · nữ' : '');
+const SPEEDS = [[-2, 'Chậm', 0.8], [-1, 'Hơi chậm', 0.9], [0, 'Bình thường', 1], [1, 'Hơi nhanh', 1.12], [2, 'Nhanh', 1.25]];
 const DEF = () => ({
-  audio: { mode: 'mute', vol: 1 }, voice: { on: false, voice: 'lannhi', speed: 0, vol: 1, duck: true, clips: {} }, music: { mode: 'gen', mood: 'vui', seed: 1, vol: 0.8, name: '' },
+  audio: { mode: 'mute', vol: 1 }, voice: { on: false, voice: 'vi-VN-Wavenet-A', speed: 0, vol: 1, duck: true, clips: {} }, music: { mode: 'gen', mood: 'vui', seed: 1, vol: 0.8, name: '' },
   regions: [], subs: [], style: { size: 6, color: '#ffffff', outline: true, box: false, boxColor: '#ff6f4e', pos: 'region', y: 80 },
   logo: { on: true, text: (window.SETTINGS && SETTINGS.shopName) || 'Lucia Nest', corner: 'tr' }, out: { ratio: '9:16', fit: 'blur', q: 720 }
 });
@@ -114,14 +118,14 @@ async function musicBuf(P) {
   if (m.mode === 'file') { const k = P.id + '-music|' + m.name; if (!cache.music.has(k)) cache.music.set(k, Store.file(P.id + '-music').then(f => f && f.arrayBuffer()).then(ab => ab && new OfflineAudioContext(2, 1, 44100).decodeAudioData(ab)).catch(() => null)); return cache.music.get(k); }
   return null;
 }
-// ---------- giọng đọc AI tiếng Việt (FPT.AI qua hàm ai trên Supabase) ----------
+// ---------- giọng đọc AI tiếng Việt (Google Cloud Text-to-Speech qua hàm ai trên Supabase) ----------
 const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
 const ttsKey = (P, s) => hashStr((s.vi || '').trim() + '|' + P.voice.voice + '|' + P.voice.speed);
 // clip của dòng phụ đề còn đúng với chữ và giọng hiện tại không
 const clipOf = (P, s) => { const c = (P.voice.clips || {})[s.id]; return c && c.key === ttsKey(P, s) ? c : null; };
 const decodeFile = k => { if (!cache.music.has(k)) cache.music.set(k, Store.file(k).then(f => f && f.arrayBuffer()).then(ab => ab && new OfflineAudioContext(2, 1, 44100).decodeAudioData(ab)).catch(() => null)); return cache.music.get(k); };
 async function makeVoice(P, s) {
-  const key = ttsKey(P, s), r = await window.Cloud.fn('ai', { task: 'tts', text: s.vi.trim(), voice: P.voice.voice, speed: P.voice.speed });
+  const key = ttsKey(P, s), r = await window.Cloud.fn('ai', { task: 'tts', text: s.vi.trim(), voice: P.voice.voice, rate: (SPEEDS.find(x => x[0] === P.voice.speed) || [0, '', 1])[2] });
   if (!r || !r.audio) throw new Error((r && r.error) || 'Không nhận được giọng đọc');
   const bin = atob(r.audio), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const fk = P.id + '-tts-' + key; await Store.putFile(fk, new Blob([u8], { type: r.mime || 'audio/mpeg' })); cache.music.delete(fk);
@@ -495,6 +499,7 @@ async function editor(id) {
       ${m.mode === 'gen' ? '<div class="pr" style="margin-top:10px"><button class="btn ghost sm" id="mSeed">Đổi giai điệu khác</button><span class="muted">Nhạc do web tự soạn, không dính bản quyền, dùng bán hàng thoải mái.</span></div>' : ''}
       ${m.mode !== 'none' ? `<label class="fl" style="margin-top:10px">Âm lượng nhạc<input type="range" min="0" max="1.5" step="0.05" data-mv value="${m.vol}"></label>` : ''}
       <p class="muted">Bấm ▶ dưới video để nghe thử với hình. Gợi ý cho túi xách: <b>Vui tươi</b> hoặc <b>Sang trọng</b>. Không dùng nhạc trên mạng nếu chưa chắc được phép dùng thương mại, TikTok/Facebook sẽ tắt tiếng video.</p></div>`;
+      if (P.voice.on && !voicesLoaded && window.Cloud && Cloud.on && Cloud.admin && Cloud.fn) { voicesLoaded = true; Cloud.fn('ai', { task: 'voices' }).then(r => { const vs = ((r && r.voices) || []).filter(v => vType(v.name)); if (vs.length) { VOICES = vs.sort((x, y) => x.name.localeCompare(y.name)); if (tab === 'audio') render(); } }).catch(() => {}); }
       if (a.mode !== 'mute') origAudio(P).then(b => { const el = $('#aInfo'); if (el) el.textContent = !b ? 'Video này không có âm thanh gốc.' : a.mode === 'karaoke' && b.numberOfChannels < 2 ? 'Âm thanh gốc chỉ có 1 kênh (mono) nên không lọc giọng được. Hãy chọn "Bỏ hết âm thanh gốc".' : ''; });
     }
     if (tab === 'export') { const o = P.out, [W, H] = outSize(P), mime = pickMime(); panel.innerHTML = `
@@ -520,14 +525,14 @@ async function editor(id) {
     return `<div class="box"><h3>Giọng đọc AI tiếng Việt</h3>
       <label class="tg"><input type="checkbox" data-vo="on" ${vo.on ? 'checked' : ''}> Đọc phụ đề tiếng Việt thành giọng nói</label>
       ${vo.on ? `<div class="fg">
-        <label class="fl">Giọng<select data-vo="voice">${Object.entries(VOICES).map(([k, t]) => `<option value="${k}" ${k === vo.voice ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="fl">Giọng<select data-vo="voice">${VTYPES.map(([k, t]) => { const vs = VOICES.filter(v => vType(v.name) === k); return vs.length ? `<optgroup label="${t}">${vs.map(v => `<option value="${v.name}" ${v.name === vo.voice ? 'selected' : ''}>${vLabel(v)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
         <label class="fl">Tốc độ đọc<select data-vo="speed">${SPEEDS.map(([k, t]) => `<option value="${k}" ${k === vo.speed ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="fl">Âm lượng giọng<input type="range" min="0" max="2" step="0.05" data-vo="vol" value="${vo.vol}"></label>
         <label class="tg"><input type="checkbox" data-vo="duck" ${vo.duck ? 'checked' : ''}> Nhạc tự nhỏ lại khi đang đọc</label></div>
         ${lines.length ? `<div class="pr" style="margin-top:10px"><button class="btn sm" id="voGen" ${need ? '' : 'disabled'}>${need ? `Tạo giọng đọc (${need} dòng)` : 'Đã có giọng cho mọi dòng'}</button><span class="muted" id="voMsg"></span></div>
         <ul class="vvo">${lines.map(s => { const c = clipOf(P, s), len = s.e - s.s; return `<li class="${c ? (c.dur > len + 0.15 ? 'warn' : 'ok') : ''}"><button class="lnk" data-go="${s.s}">${fmtT(s.s)}</button> ${esc(s.vi.trim().slice(0, 60))}<span>${c ? (c.dur > len + 0.15 ? `đọc ${c.dur}s, dài hơn phụ đề ${len.toFixed(1)}s` : `✓ ${c.dur}s`) : 'chưa có giọng'}</span></li>`; }).join('')}</ul>
         ${long.length ? '<button class="lnk" id="voFit">Kéo dài các dòng phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
-        <p class="muted">Giọng đọc của FPT.AI, cần thêm khoá <b>FPT_API_KEY</b> trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
+        <p class="muted">Giọng đọc của Google Cloud, cần thêm khoá <b>GOOGLE_TTS_KEY</b> trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
   }
   async function genVoices() {
     if (busy) return; const C = window.Cloud;
@@ -537,7 +542,7 @@ async function editor(id) {
     const btn = $('#voGen'); if (btn) btn.disabled = true;
     const queue = [...todo], worker = async () => { while (queue.length && !err) { const s = queue.shift(); try { await makeVoice(P, s); } catch (e) { err = e; } done++; msg(); } };
     await Promise.all([worker(), worker()]); busy = false; save(); audioChanged();
-    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('no_fpt_key') ? 'Chưa thêm khoá FPT_API_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
+    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
     else toast('Đã tạo giọng đọc. Bấm ▶ để nghe thử');
     if (tab === 'audio') render(); timeline();
   }

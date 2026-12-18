@@ -1,6 +1,6 @@
 // Supabase Edge Function "ai" cho trang Admin: dịch phụ đề, đọc chữ Trung trên khung hình (Claude)
-// và đọc phụ đề tiếng Việt thành giọng nói (FPT.AI). Chỉ admin đã đăng nhập gọi được.
-// Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, FPT_API_KEY. Không bao giờ nằm trong trình duyệt.
+// và đọc phụ đề tiếng Việt thành giọng nói (Google Cloud Text-to-Speech). Chỉ admin đã đăng nhập gọi được.
+// Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, GOOGLE_TTS_KEY. Không bao giờ nằm trong trình duyệt.
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 
 const MODEL = "claude-opus-5-5";
@@ -53,52 +53,49 @@ const OCR_SYS =
   "Chép lại đúng chữ Trung trong từng ảnh (bỏ chữ mờ ở nền, bỏ logo và watermark như 抖音). " +
   "Ảnh không có chữ thì trả về chuỗi rỗng. Trả về đúng một mục cho mỗi ảnh, theo thứ tự.";
 
-// Giọng đọc tiếng Việt của FPT.AI (https://docs.fpt.ai/docs/en/speech/api/text-to-speech)
-const FPT_VOICES = ["banmai", "lannhi", "leminh", "myan", "thuminh", "giahuy", "linhsan"];
-function toBase64(buf: Uint8Array) {
-  let s = "";
-  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-  return btoa(s);
+// Giọng đọc tiếng Việt của Google Cloud Text-to-Speech (https://cloud.google.com/text-to-speech)
+const GOOGLE_TTS = "https://texttospeech.googleapis.com/v1";
+function googleKey() {
+  const key = Deno.env.get("GOOGLE_TTS_KEY");
+  if (!key) throw new Error("no_google_key");
+  return key;
 }
-async function fptSpeak(text: string, voice: string, speed: number) {
-  const key = Deno.env.get("FPT_API_KEY");
-  if (!key) throw new Error("no_fpt_key");
-  const r = await fetch("https://api.fpt.ai/hmi/tts/v5", {
+async function googleVoices() {
+  const r = await fetch(`${GOOGLE_TTS}/voices?languageCode=vi-VN`, { headers: { "X-Goog-Api-Key": googleKey() } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("google: " + (j.error?.message || r.status));
+  return (j.voices || []).map((v: { name: string; ssmlGender: string }) => ({ name: v.name, gender: v.ssmlGender }));
+}
+async function googleSpeak(text: string, voice: string, rate: number) {
+  const r = await fetch(`${GOOGLE_TTS}/text:synthesize`, {
     method: "POST",
-    headers: { api_key: key, voice, speed: String(speed), format: "mp3", "Cache-Control": "no-cache" },
-    body: text,
+    headers: { "X-Goog-Api-Key": googleKey(), "Content-Type": "application/json" },
+    body: JSON.stringify({ input: { text }, voice: { languageCode: "vi-VN", name: voice }, audioConfig: { audioEncoding: "MP3", speakingRate: rate } }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.error !== 0 || !j.async) throw new Error("fpt: " + (j.message || r.status));
-  // FPT trả về link file; file có sau vài giây nên hỏi lại đến khi tải được (tối đa khoảng 2 phút)
-  for (let i = 0; i < 60; i++) {
-    await new Promise((ok) => setTimeout(ok, i < 5 ? 1000 : 2000));
-    const a = await fetch(j.async);
-    if (a.ok) {
-      const buf = new Uint8Array(await a.arrayBuffer());
-      if (buf.length > 1000) return buf;
-    } else await a.body?.cancel();
-  }
-  throw new Error("fpt_timeout");
+  if (!r.ok || !j.audioContent) throw new Error("google: " + (j.error?.message || r.status));
+  return j.audioContent as string; // mp3 dạng base64
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   if (!(await isAdmin(req))) return json({ error: "not_admin" }, 403);
-  let body: { task?: string; lines?: string[]; images?: string[]; note?: string; text?: string; voice?: string; speed?: number };
+  let body: { task?: string; lines?: string[]; images?: string[]; note?: string; text?: string; voice?: string; rate?: number };
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
 
-  if (body.task === "tts") {
-    const text = String(body.text || "").trim().slice(0, 2000), voice = FPT_VOICES.includes(String(body.voice)) ? String(body.voice) : "banmai";
-    const speed = Math.max(-3, Math.min(3, Math.round(Number(body.speed) || 0)));
-    if (text.length < 3) return json({ error: "too_short" }, 400);
+  if (body.task === "tts" || body.task === "voices") {
     try {
-      return json({ audio: toBase64(await fptSpeak(text, voice, speed)), mime: "audio/mpeg" });
+      if (body.task === "voices") return json({ voices: await googleVoices() });
+      const text = String(body.text || "").trim().slice(0, 2000);
+      const voice = /^vi-VN-[\w-]+$/.test(String(body.voice)) ? String(body.voice) : "vi-VN-Wavenet-A";
+      const rate = Math.max(0.7, Math.min(1.4, Number(body.rate) || 1));
+      if (!text) return json({ error: "too_short" }, 400);
+      return json({ audio: await googleSpeak(text, voice, rate), mime: "audio/mpeg" });
     } catch (e) {
       console.error(e);
       const m = String((e as Error).message || e);
-      return json({ error: m }, m === "no_fpt_key" ? 500 : 502);
+      return json({ error: m }, m === "no_google_key" ? 500 : 502);
     }
   }
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "no_key" }, 500);
