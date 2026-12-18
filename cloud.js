@@ -181,6 +181,9 @@
     if (!Cloud.admin) throw new Error('not_admin');
     return api('/functions/v1/' + name, { method: 'POST', body: JSON.stringify(body || {}) });
   };
+  // Dùng chung cho các trang Admin khác (vd Video viral): gọi REST/RPC và tải file Storage có đăng nhập.
+  Cloud.api = api; Cloud.rpc = rpc;
+  Cloud.raw = async (path, opt = {}) => fetch(URL_ + path, { ...opt, headers: { apikey: KEY, Authorization: 'Bearer ' + await token(), ...(opt.headers || {}) } });
   Cloud.dirty = () => { if (!Cloud.admin || !Cloud.adminLoaded) return; setBadge('Đang lưu...'); clearTimeout(timer); timer = setTimeout(() => { timer = null; sync(); }, 700); };
   Cloud.sync = sync;
   addEventListener('beforeunload', e => { if (timer || syncing) { e.preventDefault(); e.returnValue = ''; } });
