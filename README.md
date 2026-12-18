@@ -15,9 +15,11 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `config.js` – địa chỉ máy chủ Supabase (để trống = chế độ thử)
 - `cloud.js` – nối web với Supabase: lưu sản phẩm, đơn hàng, kho; đăng nhập Admin
 - `supabase/schema.sql` – tạo bảng và quy tắc bảo mật trên Supabase
+- `video.js` – Studio Video trong Admin (bỏ giọng Trung, nhạc nền, che chữ Trung, phụ đề Việt, xuất video)
+- `supabase/functions/ai/index.ts` – hàm AI trên Supabase (dịch phụ đề, đọc chữ Trung) dùng Claude
 
 ## Trang quản trị (Admin)
-Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Giao diện, Trang nội dung, Cài đặt.
+Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Studio Video, Giao diện, Trang nội dung, Cài đặt.
 Khi `config.js` còn trống: dữ liệu chỉ lưu trong trình duyệt đang dùng và Admin không cần mật khẩu (chế độ thử).
 Khi đã điền Supabase: Admin phải đăng nhập, mọi thay đổi và đơn hàng lưu trên máy chủ.
 
@@ -38,6 +40,26 @@ Cách hoạt động:
 - Token hãng vận chuyển, khoá SePay/Casso và dữ liệu kho (giá vốn) chỉ admin đọc được.
 - Ảnh tải lên trong Admin được cất ở Supabase Storage (bucket `images`).
 - Gói miễn phí của Supabase tạm dừng dự án nếu 7 ngày không có ai truy cập; vào supabase.com bấm **Restore** là chạy lại.
+
+## Studio Video (Admin → Studio Video)
+Sửa video gốc Douyin/1688 thành video tiếng Việt để đăng TikTok, Reels, Facebook. Mọi thứ chạy ngay trong trình duyệt (nên dùng Chrome hoặc Edge trên máy tính), video lưu trong trình duyệt của máy đang dùng, không tải lên máy chủ.
+1. **Tải video gốc lên** (mp4, mov, webm; nên 15–90 giây).
+2. **Âm thanh & nhạc**: bỏ hết âm thanh gốc (mặc định, hết giọng Trung), hoặc lọc giọng giữ nhạc nền gốc (thử nghiệm). Chọn nhạc nền: 4 kiểu nhạc do web tự soạn (không dính bản quyền) hoặc tải file nhạc của bạn.
+3. **Che chữ Trung**: kéo chuột vẽ khung quanh chữ Trung trên video, chọn làm mờ hoặc phủ dải màu, che suốt video hoặc theo khoảng thời gian.
+4. **Phụ đề**: bấm "Đọc chữ Trung" để máy đọc chữ trong khung đã vẽ và tự chia dòng theo thời gian. Sau đó dịch sang tiếng Việt và sửa lại. Chữ Việt hiện đúng chỗ chữ Trung cũ, chỉnh được cỡ, màu, viền, nền.
+5. **Xuất video**: chọn 9:16, 1:1, 4:5, 16:9 hoặc giữ gốc, 720p hoặc 1080p, gắn tên shop lên góc. Máy phát lại video để quay (mất đúng bằng độ dài video, giữ nguyên tab), rồi bấm tải về. Tải được cả file phụ đề .srt.
+
+Cách đọc chữ và dịch:
+- **Miễn phí trên máy**: đọc chữ bằng Tesseract (tải về trình duyệt lần đầu khoảng 20 MB). Đọc được phụ đề rõ, chữ kiểu cách hay nền rối thì hay sai vài chữ, bạn sửa tay.
+- **Dịch**: nếu chưa cài AI, web thử trình dịch có sẵn của Chrome, không được thì mở bảng "Dán bản dịch tay" (có nút mở Google Dịch).
+- **AI Claude (chính xác hơn nhiều)**: đọc chữ và dịch giọng văn bán hàng. Cần cài hàm `ai` trên Supabase một lần:
+  1. Lấy khoá API ở https://console.anthropic.com → API Keys (cần nạp tiền; đọc chữ và dịch một video 1 phút tốn khoảng vài nghìn đồng).
+  2. Supabase → **Edge Functions → Secrets** → thêm `ANTHROPIC_API_KEY` = khoá vừa lấy.
+  3. Supabase → **Edge Functions → Deploy a new function → Via Editor**, đặt tên `ai`, dán toàn bộ file `supabase/functions/ai/index.ts`, bấm **Deploy**.
+  Hoặc dùng Supabase CLI: `supabase secrets set ANTHROPIC_API_KEY=...` rồi `supabase functions deploy ai`.
+  Chỉ tài khoản admin đã đăng nhập mới gọi được hàm này; khoá Claude nằm trên Supabase, không lộ ra trình duyệt.
+
+Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), lồng tiếng Việt bằng giọng AI, nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài.
 
 ## Trước khi bán thật
 1. Đổi tài khoản ngân hàng trong Admin → Cài đặt (hoặc `BANK` trong `data.js`).

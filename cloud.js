@@ -176,6 +176,11 @@
     })();
     return syncing;
   }
+  // Gọi Supabase Edge Function (vd 'ai': dịch phụ đề, đọc chữ trên video). Chỉ dùng khi admin đã đăng nhập.
+  Cloud.fn = async (name, body) => {
+    if (!Cloud.admin) throw new Error('not_admin');
+    return api('/functions/v1/' + name, { method: 'POST', body: JSON.stringify(body || {}) });
+  };
   Cloud.dirty = () => { if (!Cloud.admin || !Cloud.adminLoaded) return; setBadge('Đang lưu...'); clearTimeout(timer); timer = setTimeout(() => { timer = null; sync(); }, 700); };
   Cloud.sync = sync;
   addEventListener('beforeunload', e => { if (timer || syncing) { e.preventDefault(); e.returnValue = ''; } });
