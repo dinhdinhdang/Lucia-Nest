@@ -6,8 +6,11 @@ chạy, rồi ghi kết quả ngược lại. Video tải về được đưa l�
 trong Studio Video.
 
 Chạy: python worker.py   (lần đầu hỏi email + mật khẩu admin, chỉ lưu phiên đăng nhập, không lưu mật khẩu)
+     python worker.py --dang-nhap   chỉ đăng nhập rồi thoát (bat-tu-dong.bat dùng)
+     pythonw worker.py --an         chạy ngầm không cửa sổ, ghi nhật ký vào worker.log (tự chạy khi mở máy)
 """
 import getpass
+import socket
 import json
 import os
 import re
@@ -26,6 +29,11 @@ VERSION = "1.0"
 POLL = 3                 # giây giữa hai lần hỏi lệnh mới
 MIN_GAP = 30             # giây tối thiểu giữa hai lần tìm/lấy hot trên cùng nền tảng (tránh captcha, khoá tài khoản)
 MAX_UPLOAD = 50 * 1048576  # gói miễn phí Supabase: tối đa 50 MB mỗi file
+HIDDEN = "--an" in sys.argv          # chạy ngầm: không có cửa sổ để hỏi mật khẩu
+LOGIN_ONLY = "--dang-nhap" in sys.argv
+LOCK_PORT = 8766                     # chỉ cho một máy thu thập chạy cùng lúc trên máy này
+LOG_FILE = BASE / "worker.log"
+PID_FILE = BASE / "worker.pid"
 
 
 def load_env():
@@ -92,12 +100,21 @@ class Api:
         SESSION_FILE.write_text(json.dumps(self.ses), encoding="utf-8")
 
     def login(self):
-        if self.ses:
+        while self.ses:
             try:
                 self._auth("refresh_token", {"refresh_token": self.ses["refresh_token"]})
+                log("Đã đăng nhập:", self.ses.get("email"))
                 return
-            except Exception:
+            except Exception as e:
+                if getattr(e, "status", None) is None:  # chưa có mạng (vd vừa mở máy): chờ rồi thử lại
+                    log("Chưa kết nối được máy chủ, thử lại sau 30 giây:", e)
+                    time.sleep(30)
+                    continue
                 log("Phiên đăng nhập cũ hết hạn, đăng nhập lại.")
+                self.ses = None
+        if HIDDEN:
+            log("Cần đăng nhập lại: bấm đúp bat-tu-dong.bat (hoặc chay.bat) để nhập email và mật khẩu admin.")
+            sys.exit(2)
         print("\nĐăng nhập bằng tài khoản ADMIN của web (giống khi vào trang #admin).")
         while True:
             email = input("Email: ").strip()
@@ -300,12 +317,47 @@ class Worker:
                 time.sleep(10)
 
 
+def single_instance():
+    """Giữ một cổng trên máy để biết đã có máy thu thập chạy chưa (tránh chạy 2 bản cùng lúc)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", LOCK_PORT))
+        s.listen(1)
+    except OSError:
+        return None
+    return s
+
+
+def setup_hidden_log():
+    try:
+        if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1048576:  # giữ nhật ký gọn, khoảng 1 MB
+            LOG_FILE.write_bytes(LOG_FILE.read_bytes()[-262144:])
+    except Exception:
+        pass
+    f = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stderr = f
+
+
 def main():
+    if HIDDEN or sys.stdout is None:
+        setup_hidden_log()
+    if not LOGIN_ONLY:
+        lock = single_instance()
+        if lock is None:
+            msg = "Máy thu thập đang chạy rồi (có thể đang chạy ngầm), không cần mở thêm."
+            log(msg)
+            if not HIDDEN:
+                input("Bấm Enter để đóng.")
+            return
+        PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+        log("Bắt đầu máy thu thập" + (" (chạy ngầm)" if HIDDEN else ""))
     if not SB or not KEY:
         sys.exit("Thiếu địa chỉ Supabase. Đặt thư mục viral-worker cạnh config.js của web, "
                  "hoặc tạo file worker.env (xem worker.env.example).")
     api = Api()
     api.login()
+    if LOGIN_ONLY:
+        return
     try:
         Worker(api).loop()
     except KeyboardInterrupt:

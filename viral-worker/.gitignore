@@ -3,3 +3,5 @@ browser_profile/
 .session.json
 worker.env
 __pycache__/
+worker.log
+worker.pid
