@@ -558,7 +558,7 @@ async function editor(id) {
         <label class="fl">Tốc độ đọc<select data-vo="speed">${SPEEDS.map(([k, t]) => `<option value="${k}" ${k === vo.speed ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="fl">Âm lượng giọng<input type="range" min="0" max="2" step="0.05" data-vo="vol" value="${vo.vol}"></label>
         <label class="tg"><input type="checkbox" data-vo="duck" ${vo.duck ? 'checked' : ''}> Nhạc tự nhỏ lại khi đang đọc</label></div>
-        <div class="pr" style="margin-top:8px"><button class="btn ghost sm" id="voTry">▶ Nghe thử giọng này</button><span class="muted" id="voTryMsg">Đọc một câu mẫu với giọng và tốc độ đang chọn</span></div>
+        <div class="pr" style="margin-top:8px"><button class="btn ghost sm" id="voTry" style="white-space:nowrap;flex:none">▶ Nghe thử giọng này</button><span class="muted" id="voTryMsg">Đọc một câu mẫu với giọng và tốc độ đang chọn</span></div>
         ${cur ? `<p class="muted">Đang dùng giọng mô phỏng <b>${esc(cur.name)}</b>, tạo ngày ${new Date(cur.at).toLocaleDateString('vi-VN')}. <button class="lnk" id="voDelMine">Bỏ giọng này khỏi danh sách</button></p>` : ''}
         ${lines.length ? `<div class="pr" style="margin-top:10px"><button class="btn sm" id="voGen" ${need ? '' : 'disabled'}>${need ? `Tạo giọng đọc (${need} dòng)` : 'Đã có giọng cho mọi dòng'}</button><span class="muted" id="voMsg"></span></div>
         <ul class="vvo">${lines.map(s => { const c = clipOf(P, s), len = s.e - s.s; return `<li class="${c ? (c.dur > len + 0.15 ? 'warn' : 'ok') : ''}"><button class="lnk" data-go="${s.s}">${fmtT(s.s)}</button> ${esc(s.vi.trim().slice(0, 60))}<span>${c ? (c.dur > len + 0.15 ? `đọc ${c.dur}s, dài hơn phụ đề ${len.toFixed(1)}s` : `✓ ${c.dur}s`) : 'chưa có giọng'}</span></li>`; }).join('')}</ul>
@@ -573,7 +573,7 @@ async function editor(id) {
     const btn = $('#voGen'); if (btn) btn.disabled = true;
     const queue = [...todo], worker = async () => { while (queue.length && !err) { const s = queue.shift(); try { await makeVoice(P, s); } catch (e) { err = e; } done++; msg(); } };
     await Promise.all([worker(), worker()]); busy = false; save(); audioChanged();
-    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase (xem README)' : m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
+    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('quota:') || /per day|Rate limit/i.test(m) ? 'Hết lượt giọng đọc miễn phí hôm nay của Google, mai dùng tiếp được (hoặc bật thanh toán trên aistudio.google.com)' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase (xem README)' : m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
     else toast('Đã tạo giọng đọc. Bấm ▶ để nghe thử');
     if (tab === 'audio') render(); timeline();
   }
@@ -609,7 +609,7 @@ async function editor(id) {
         blob = new Blob([u8], { type: r.mime || 'audio/mpeg' }); await Store.putFile(fk, blob).catch(() => {});
       } catch (e) {
         const m = String(e.message || e); btn.disabled = false;
-        msg.textContent = e.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README).' : m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase.' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase.' : 'Chưa tạo được câu mẫu: ' + m;
+        msg.textContent = e.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README).' : m.includes('quota:') || /per day|Rate limit/i.test(m) ? 'Hết lượt giọng đọc miễn phí hôm nay của Google. Câu mẫu đã nghe trước đó vẫn phát lại được.' : m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase.' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase.' : 'Chưa tạo được câu mẫu: ' + m;
         return;
       }
       btn.disabled = false;
