@@ -16,7 +16,7 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `cloud.js` – nối web với Supabase: lưu sản phẩm, đơn hàng, kho; đăng nhập Admin
 - `supabase/schema.sql` – tạo bảng và quy tắc bảo mật trên Supabase
 - `video.js` – Studio Video trong Admin (bỏ giọng Trung, nhạc nền, che chữ Trung, phụ đề Việt, xuất video)
-- `supabase/functions/ai/index.ts` – hàm AI trên Supabase (dịch phụ đề, đọc chữ Trung) dùng Claude
+- `supabase/functions/ai/index.ts` – hàm AI trên Supabase: dịch phụ đề, đọc chữ Trung (Claude), giọng đọc tiếng Việt (FPT.AI)
 
 ## Trang quản trị (Admin)
 Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Studio Video, Giao diện, Trang nội dung, Cài đặt.
@@ -59,7 +59,12 @@ Cách đọc chữ và dịch:
   Hoặc dùng Supabase CLI: `supabase secrets set ANTHROPIC_API_KEY=...` rồi `supabase functions deploy ai`.
   Chỉ tài khoản admin đã đăng nhập mới gọi được hàm này; khoá Claude nằm trên Supabase, không lộ ra trình duyệt.
 
-Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), lồng tiếng Việt bằng giọng AI, nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài.
+**Giọng đọc AI tiếng Việt** (tab Âm thanh & nhạc): đọc từng dòng phụ đề tiếng Việt thành giọng nói, đặt đúng thời điểm, nhạc tự nhỏ lại khi đang đọc. Có 7 giọng Bắc, Trung, Nam của FPT.AI. Dòng nào đọc dài hơn phụ đề sẽ được báo, có nút kéo dài phụ đề cho vừa. Cần cài một lần:
+  1. Đăng ký tại https://console.fpt.ai, vào mục API Key và sao chép khoá. Miễn phí 100.000 ký tự mỗi tháng (khoảng 100 video ngắn), cần nhiều hơn thì mua gói, ví dụ 500.000đ được 1,5 triệu ký tự.
+  2. Supabase → **Edge Functions → Secrets** → thêm `FPT_API_KEY` = khoá vừa sao chép.
+  3. Nếu đã tạo hàm `ai` trước đó: mở hàm `ai` trong Supabase, dán lại toàn bộ file `supabase/functions/ai/index.ts` bản mới, bấm **Deploy**. Chưa tạo thì làm theo bước 3 ở trên.
+
+Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài.
 
 ## Trước khi bán thật
 1. Đổi tài khoản ngân hàng trong Admin → Cài đặt (hoặc `BANK` trong `data.js`).

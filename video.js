@@ -13,8 +13,10 @@ const MOODS = {
   soi: { name: 'Sôi động', hint: 'flash sale, video nhanh, nhiều cảnh', bpm: 126, prog: [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]], drums: 'four', lead: 'saw', bass: 'off' },
   sang: { name: 'Sang trọng', hint: 'túi da, hàng cao cấp, quà tặng', bpm: 92, prog: [[62, 65, 69, 72], [55, 59, 65, 69], [60, 64, 67, 71], [57, 61, 64, 67]], drums: 'soft', lead: 'piano', pad: 1, bass: 'root' }
 };
+const VOICES = { lannhi: 'Lan Nhi (nữ, miền Nam)', linhsan: 'Linh San (nữ, miền Nam)', banmai: 'Ban Mai (nữ, miền Bắc)', thuminh: 'Thu Minh (nữ, miền Bắc)', leminh: 'Lê Minh (nam, miền Bắc)', myan: 'Mỹ An (nữ, miền Trung)', giahuy: 'Gia Huy (nam, miền Trung)' };
+const SPEEDS = [[-2, 'Chậm'], [-1, 'Hơi chậm'], [0, 'Bình thường'], [1, 'Hơi nhanh'], [2, 'Nhanh']];
 const DEF = () => ({
-  audio: { mode: 'mute', vol: 1 }, music: { mode: 'gen', mood: 'vui', seed: 1, vol: 0.8, name: '' },
+  audio: { mode: 'mute', vol: 1 }, voice: { on: false, voice: 'lannhi', speed: 0, vol: 1, duck: true, clips: {} }, music: { mode: 'gen', mood: 'vui', seed: 1, vol: 0.8, name: '' },
   regions: [], subs: [], style: { size: 6, color: '#ffffff', outline: true, box: false, boxColor: '#ff6f4e', pos: 'region', y: 80 },
   logo: { on: true, text: (window.SETTINGS && SETTINGS.shopName) || 'Lucia Nest', corner: 'tr' }, out: { ratio: '9:16', fit: 'blur', q: 720 }
 });
@@ -29,7 +31,7 @@ const Store = {
   put: p => tx('projects', 'readwrite', s => s.put(JSON.parse(JSON.stringify(p)))),
   file: k => tx('files', 'readonly', s => s.get(k)),
   putFile: (k, b) => tx('files', 'readwrite', s => s.put(b, k)),
-  del: async id => { await tx('projects', 'readwrite', s => s.delete(id)); await tx('files', 'readwrite', s => { s.delete(id); s.delete(id + '-music'); s.delete(id + '-out'); }); }
+  del: async id => { await tx('projects', 'readwrite', s => s.delete(id)); await tx('files', 'readwrite', s => s.delete(IDBKeyRange.bound(id, id + '\uffff'))); }
 };
 
 // ---------- tiện ích ----------
@@ -112,8 +114,24 @@ async function musicBuf(P) {
   if (m.mode === 'file') { const k = P.id + '-music|' + m.name; if (!cache.music.has(k)) cache.music.set(k, Store.file(P.id + '-music').then(f => f && f.arrayBuffer()).then(ab => ab && new OfflineAudioContext(2, 1, 44100).decodeAudioData(ab)).catch(() => null)); return cache.music.get(k); }
   return null;
 }
+// ---------- giọng đọc AI tiếng Việt (FPT.AI qua hàm ai trên Supabase) ----------
+const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36); };
+const ttsKey = (P, s) => hashStr((s.vi || '').trim() + '|' + P.voice.voice + '|' + P.voice.speed);
+// clip của dòng phụ đề còn đúng với chữ và giọng hiện tại không
+const clipOf = (P, s) => { const c = (P.voice.clips || {})[s.id]; return c && c.key === ttsKey(P, s) ? c : null; };
+const decodeFile = k => { if (!cache.music.has(k)) cache.music.set(k, Store.file(k).then(f => f && f.arrayBuffer()).then(ab => ab && new OfflineAudioContext(2, 1, 44100).decodeAudioData(ab)).catch(() => null)); return cache.music.get(k); };
+async function makeVoice(P, s) {
+  const key = ttsKey(P, s), r = await window.Cloud.fn('ai', { task: 'tts', text: s.vi.trim(), voice: P.voice.voice, speed: P.voice.speed });
+  if (!r || !r.audio) throw new Error((r && r.error) || 'Không nhận được giọng đọc');
+  const bin = atob(r.audio), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const fk = P.id + '-tts-' + key; await Store.putFile(fk, new Blob([u8], { type: r.mime || 'audio/mpeg' })); cache.music.delete(fk);
+  const buf = await decodeFile(fk); if (!buf) throw new Error('File giọng đọc bị lỗi');
+  P.voice.clips[s.id] = { key, dur: +buf.duration.toFixed(2) };
+}
+const voiceLines = P => P.voice.on ? P.subs.filter(s => (s.vi || '').trim() && clipOf(P, s)).sort((a, b) => a.s - b.s) : [];
+
 async function mixdown(P) {
-  const key = JSON.stringify([P.id, P.audio, P.music, Math.ceil(P.dur)]);
+  const key = JSON.stringify([P.id, P.audio, P.music, Math.ceil(P.dur), P.voice.on && [P.voice.vol, P.voice.duck, voiceLines(P).map(s => [s.s, clipOf(P, s).key])]]);
   if (cache.mix.has(key)) return cache.mix.get(key);
   const job = (async () => {
     const sr = 44100, len = Math.ceil(P.dur * sr), oc = new OfflineAudioContext(2, len, sr);
@@ -121,10 +139,22 @@ async function mixdown(P) {
       let o = await origAudio(P); if (o && P.audio.mode === 'karaoke') o = removeCenter(o);
       if (o) { const s = oc.createBufferSource(), g = oc.createGain(); s.buffer = o; g.gain.value = P.audio.vol; s.connect(g); g.connect(oc.destination); s.start(0); }
     }
+    const spans = [];
+    for (const s of voiceLines(P)) {
+      const b = await decodeFile(P.id + '-tts-' + clipOf(P, s).key); if (!b) continue;
+      const src = oc.createBufferSource(), g = oc.createGain(); src.buffer = b; g.gain.value = P.voice.vol; src.connect(g); g.connect(oc.destination); src.start(s.s); spans.push([s.s, s.s + b.duration]);
+    }
     const mb = await musicBuf(P);
     if (mb) {
       const s = oc.createBufferSource(), g = oc.createGain(); s.buffer = mb; s.loop = true; s.connect(g); g.connect(oc.destination);
-      const v = P.music.vol, fo = Math.min(1.5, P.dur / 4); g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(v, 0.4); g.gain.setValueAtTime(v, Math.max(0.5, P.dur - fo)); g.gain.linearRampToValueAtTime(0, P.dur); s.start(0);
+      // âm lượng nhạc theo thời gian: vào/ra nhỏ dần, nhỏ xuống khi đang có giọng đọc
+      const v = P.music.vol, fo = Math.min(1.5, P.dur / 4), step = 0.02, n = Math.max(2, Math.ceil(P.dur / step)), curve = new Float32Array(n), duck = P.voice.duck ? 0.25 : 1;
+      for (let i = 0; i < n; i++) {
+        const t = i * step, base = Math.min(1, t / 0.4, (P.dur - t) / fo); let dk = 1;
+        for (const [a, e] of spans) dk = Math.min(dk, t < a - 0.2 || t > e + 0.3 ? 1 : t < a ? 1 - (1 - duck) * (t - a + 0.2) / 0.2 : t <= e ? duck : duck + (1 - duck) * (t - e) / 0.3);
+        curve[i] = v * Math.max(0, base) * dk;
+      }
+      g.gain.setValueCurveAtTime(curve, 0, P.dur); s.start(0);
     }
     return oc.startRendering();
   })();
@@ -376,7 +406,7 @@ async function editor(id) {
   const { esc, app, toast, $ } = L();
   const P = await Store.get(id); if (!P) { location.hash = 'admin-video'; return; }
   const file = await Store.file(id); if (!file) { toast('File video gốc đã mất khỏi trình duyệt này'); location.hash = 'admin-video'; return; }
-  const D = DEF(); ['audio', 'music', 'style', 'logo', 'out'].forEach(k => { P[k] = { ...D[k], ...(P[k] || {}) }; });
+  const D = DEF(); ['audio', 'voice', 'music', 'style', 'logo', 'out'].forEach(k => { P[k] = { ...D[k], ...(P[k] || {}) }; });
   const url = URL.createObjectURL(file);
   let tab = 'subs', sel = null, playing = false, raf = 0, ac = null, asrc = null, saveT = 0, busy = false;
   K.shell('admin-video', esc(P.name), `<p class="crumb" style="padding:0 0 12px"><a href="#admin-video">← Danh sách video</a></p>
@@ -456,6 +486,7 @@ async function editor(id) {
       ${[['mute', 'Bỏ hết âm thanh gốc', 'Khuyên dùng: hết giọng Trung, tránh luôn bản quyền nhạc gốc'], ['karaoke', 'Lọc giọng, giữ nhạc nền gốc (thử nghiệm)', 'Hợp với video giọng nói ở giữa, nhạc nền stereo. Nghe thử trước khi xuất'], ['keep', 'Giữ nguyên âm thanh gốc', 'Khi video không có lời nói']].map(([k, t, d]) => `<label class="vopt"><input type="radio" name="am" value="${k}" ${opt(k, a.mode) ? 'checked' : ''}><span><b>${t}</b><br><span class="muted">${d}</span></span></label>`).join('')}
       ${a.mode !== 'mute' ? `<label class="fl">Âm lượng âm gốc<input type="range" min="0" max="1.5" step="0.05" data-av="vol" value="${a.vol}"></label>` : ''}
       <p class="muted" id="aInfo"></p></div>
+      ${voiceBox()}
       <div class="box"><h3>Nhạc nền</h3>
       <div class="vmoods">${Object.entries(MOODS).map(([k, x]) => `<button class="vmood ${m.mode === 'gen' && m.mood === k ? 'on' : ''}" data-mood="${k}"><b>${x.name}</b><span>${x.hint}</span></button>`).join('')}
         <button class="vmood ${m.mode === 'file' ? 'on' : ''}" data-mfile><b>Nhạc của bạn</b><span>${m.mode === 'file' && m.name ? esc(m.name) : 'Tải file mp3 có quyền dùng'}</span></button>
@@ -482,6 +513,38 @@ async function editor(id) {
         <div id="xOut"></div></div>`;
       showOut();
     }
+  }
+  function voiceBox() {
+    const vo = P.voice, lines = P.subs.filter(s => (s.vi || '').trim()).sort((a, b) => a.s - b.s), need = lines.filter(s => !clipOf(P, s)).length;
+    const long = lines.filter(s => { const c = clipOf(P, s); return c && c.dur > s.e - s.s + 0.15; });
+    return `<div class="box"><h3>Giọng đọc AI tiếng Việt</h3>
+      <label class="tg"><input type="checkbox" data-vo="on" ${vo.on ? 'checked' : ''}> Đọc phụ đề tiếng Việt thành giọng nói</label>
+      ${vo.on ? `<div class="fg">
+        <label class="fl">Giọng<select data-vo="voice">${Object.entries(VOICES).map(([k, t]) => `<option value="${k}" ${k === vo.voice ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="fl">Tốc độ đọc<select data-vo="speed">${SPEEDS.map(([k, t]) => `<option value="${k}" ${k === vo.speed ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="fl">Âm lượng giọng<input type="range" min="0" max="2" step="0.05" data-vo="vol" value="${vo.vol}"></label>
+        <label class="tg"><input type="checkbox" data-vo="duck" ${vo.duck ? 'checked' : ''}> Nhạc tự nhỏ lại khi đang đọc</label></div>
+        ${lines.length ? `<div class="pr" style="margin-top:10px"><button class="btn sm" id="voGen" ${need ? '' : 'disabled'}>${need ? `Tạo giọng đọc (${need} dòng)` : 'Đã có giọng cho mọi dòng'}</button><span class="muted" id="voMsg"></span></div>
+        <ul class="vvo">${lines.map(s => { const c = clipOf(P, s), len = s.e - s.s; return `<li class="${c ? (c.dur > len + 0.15 ? 'warn' : 'ok') : ''}"><button class="lnk" data-go="${s.s}">${fmtT(s.s)}</button> ${esc(s.vi.trim().slice(0, 60))}<span>${c ? (c.dur > len + 0.15 ? `đọc ${c.dur}s, dài hơn phụ đề ${len.toFixed(1)}s` : `✓ ${c.dur}s`) : 'chưa có giọng'}</span></li>`; }).join('')}</ul>
+        ${long.length ? '<button class="lnk" id="voFit">Kéo dài các dòng phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
+        <p class="muted">Giọng đọc của FPT.AI, cần thêm khoá <b>FPT_API_KEY</b> trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
+  }
+  async function genVoices() {
+    if (busy) return; const C = window.Cloud;
+    if (!(C && C.on && C.admin && C.fn)) return toast('Giọng đọc AI chỉ chạy khi web đã nối Supabase và đăng nhập admin');
+    const todo = P.subs.filter(s => (s.vi || '').trim() && !clipOf(P, s)); if (!todo.length) return;
+    busy = true; pause(); let done = 0, err = null; const msg = () => { const m = $('#voMsg'); if (m) m.textContent = `Đang tạo giọng ${done}/${todo.length}...`; }; msg();
+    const btn = $('#voGen'); if (btn) btn.disabled = true;
+    const queue = [...todo], worker = async () => { while (queue.length && !err) { const s = queue.shift(); try { await makeVoice(P, s); } catch (e) { err = e; } done++; msg(); } };
+    await Promise.all([worker(), worker()]); busy = false; save(); audioChanged();
+    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('no_fpt_key') ? 'Chưa thêm khoá FPT_API_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
+    else toast('Đã tạo giọng đọc. Bấm ▶ để nghe thử');
+    if (tab === 'audio') render(); timeline();
+  }
+  function fitVoices() {
+    const lines = P.subs.filter(s => (s.vi || '').trim()).sort((a, b) => a.s - b.s);
+    lines.forEach((s, i) => { const c = clipOf(P, s); if (!c) return; const next = lines[i + 1] ? lines[i + 1].s : P.dur; s.e = +Math.max(s.e, Math.min(next, s.s + c.dur + 0.15)).toFixed(2); });
+    changed(true); audioChanged();
   }
   async function showOut() {
     const box = $('#xOut'); if (!box || !P.export) return;
@@ -537,6 +600,7 @@ async function editor(id) {
     if (el.dataset.rf) { const r = P.regions.find(x => x.id === sel); r[el.dataset.rf] = val; return changed(el.dataset.rf === 'all'); }
     if (el.dataset.av) { P.audio.vol = val; return audioChanged(); }
     if (el.hasAttribute('data-mv')) { P.music.vol = val; return audioChanged(); }
+    if (el.dataset.vo) { const k = el.dataset.vo; P.voice[k] = k === 'speed' ? +el.value : val; audioChanged(); if (k !== 'vol') render(); return; }
     if (el.dataset.lg) { P.logo[el.dataset.lg] = val; return changed(); }
   };
   app.onchange = async e => {
@@ -563,6 +627,8 @@ async function editor(id) {
     if (b.dataset.mood) { const same = P.music.mode === 'gen' && P.music.mood === b.dataset.mood; P.music.mode = 'gen'; P.music.mood = b.dataset.mood; audioChanged(); render(); if (!same && !playing) { toast('Đang soạn nhạc ' + MOODS[b.dataset.mood].name + '... bấm ▶ để nghe'); } return; }
     if (b.id === 'mSeed') { P.music.seed = (P.music.seed || 1) + 1; audioChanged(); toast('Đã đổi giai điệu. Bấm ▶ để nghe'); return; }
     if (b.hasAttribute('data-mfile')) { $('#mFile').click(); return; }
+    if (b.id === 'voGen') return genVoices();
+    if (b.id === 'voFit') return fitVoices();
     if (b.hasAttribute('data-mnone')) { P.music.mode = 'none'; audioChanged(); render(); return; }
     if (b.id === 'oRun') return runOCR();
     if (b.id === 'tRun') return runTranslate();
