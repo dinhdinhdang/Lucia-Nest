@@ -18,6 +18,29 @@ let VOICES = [['vi-VN-Wavenet-A', 'FEMALE'], ['vi-VN-Wavenet-B', 'MALE'], ['vi-V
 const VTYPES = [['Chirp3-HD', 'Chirp 3 HD: giống người thật nhất (miễn phí 1 triệu ký tự/tháng)'], ['Neural2', 'Neural2: rất tự nhiên (miễn phí 1 triệu ký tự/tháng)'], ['Wavenet', 'WaveNet: tự nhiên (miễn phí 4 triệu ký tự/tháng)'], ['Standard', 'Standard: cơ bản (miễn phí 4 triệu ký tự/tháng)']];
 const vType = n => (VTYPES.find(([k]) => n.includes('-' + k + '-')) || ['', 'Khác'])[0];
 const vLabel = v => v.name.replace(/^vi-VN-/, '').replace(/^(Chirp3-HD|Neural2|Wavenet|Standard)-/, '') + (v.gender === 'MALE' ? ' · nam' : v.gender === 'FEMALE' ? ' · nữ' : '');
+// Giọng mô phỏng theo giọng thật (Gemini voice replication). Danh sách giọng đã tạo lưu trong trình duyệt này.
+const MYV_KEY = 'lucia_my_voices';
+const myVoices = () => { try { return JSON.parse(localStorage.getItem(MYV_KEY)) || []; } catch (e) { return []; } };
+const saveMyVoices = l => { try { localStorage.setItem(MYV_KEY, JSON.stringify(l)); } catch (e) {} };
+const isMine = v => /^voice(key)?_/.test(v || '');
+const CONSENT_VI = 'Tôi là chủ sở hữu giọng nói này và tôi đồng ý cho Google sử dụng giọng nói này để tạo mô hình giọng nói tổng hợp.';
+const SAMPLE_READ = 'Xin chào cả nhà, hôm nay mình giới thiệu một mẫu túi mới về ở shop. Túi làm bằng da mềm, đựng vừa điện thoại, ví và cả chai nước nhỏ. Màu dễ phối đồ, đi làm hay đi chơi đều xinh. Ai thích thì nhắn shop liền nha, số lượng có hạn thôi đó.';
+const STYLE = sp => 'Nói tiếng Việt tự nhiên, vui vẻ, ấm áp như đang giới thiệu sản phẩm cho khách' + (sp < 0 ? ', nói chậm rãi, rõ ràng' : sp > 0 ? ', nói nhanh, hào hứng' : '');
+// Đổi file ghi âm (webm, mp3, m4a...) thành WAV 24 kHz mono 16-bit như Google yêu cầu, cắt bớt khoảng lặng đầu cuối
+async function toWav(blob, maxSec) {
+  const sr = 24000, buf = await new OfflineAudioContext(1, 1, sr).decodeAudioData(await blob.arrayBuffer());
+  const n = buf.length, mono = new Float32Array(n); for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / buf.numberOfChannels; }
+  let pk = 0; for (const x of mono) pk = Math.max(pk, Math.abs(x)); const th = pk * 0.05;
+  let a = 0, b = n - 1; while (a < n && Math.abs(mono[a]) < th) a++; while (b > a && Math.abs(mono[b]) < th) b--;
+  a = Math.max(0, a - sr * 0.25 | 0); b = Math.min(n, b + sr * 0.4 | 0, a + maxSec * buf.sampleRate | 0);
+  const len = Math.max(0, b - a), k = pk ? 0.9 / pk : 1, out = new DataView(new ArrayBuffer(44 + len * 2));
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); out.setUint32(4, 36 + len * 2, true); str(8, 'WAVE'); str(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+  out.setUint32(24, buf.sampleRate, true); out.setUint32(28, buf.sampleRate * 2, true); out.setUint16(32, 2, true); out.setUint16(34, 16, true); str(36, 'data'); out.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, mono[a + i] * k)) * 32767, true);
+  const u8 = new Uint8Array(out.buffer); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return { b64: btoa(bin), dur: len / buf.sampleRate, blob: new Blob([u8], { type: 'audio/wav' }) };
+}
 const SPEEDS = [[-2, 'Chậm', 0.8], [-1, 'Hơi chậm', 0.9], [0, 'Bình thường', 1], [1, 'Hơi nhanh', 1.12], [2, 'Nhanh', 1.25]];
 const DEF = () => ({
   audio: { mode: 'mute', vol: 1 }, voice: { on: false, voice: 'vi-VN-Wavenet-A', speed: 0, vol: 1, duck: true, clips: {} }, music: { mode: 'gen', mood: 'vui', seed: 1, vol: 0.8, name: '' },
@@ -125,7 +148,7 @@ const ttsKey = (P, s) => hashStr((s.vi || '').trim() + '|' + P.voice.voice + '|'
 const clipOf = (P, s) => { const c = (P.voice.clips || {})[s.id]; return c && c.key === ttsKey(P, s) ? c : null; };
 const decodeFile = k => { if (!cache.music.has(k)) cache.music.set(k, Store.file(k).then(f => f && f.arrayBuffer()).then(ab => ab && new OfflineAudioContext(2, 1, 44100).decodeAudioData(ab)).catch(() => null)); return cache.music.get(k); };
 async function makeVoice(P, s) {
-  const key = ttsKey(P, s), r = await window.Cloud.fn('ai', { task: 'tts', text: s.vi.trim(), voice: P.voice.voice, rate: (SPEEDS.find(x => x[0] === P.voice.speed) || [0, '', 1])[2] });
+  const key = ttsKey(P, s), r = await window.Cloud.fn('ai', { task: 'tts', text: s.vi.trim(), voice: P.voice.voice, rate: (SPEEDS.find(x => x[0] === P.voice.speed) || [0, '', 1])[2], style: isMine(P.voice.voice) ? STYLE(P.voice.speed) : undefined });
   if (!r || !r.audio) throw new Error((r && r.error) || 'Không nhận được giọng đọc');
   const bin = atob(r.audio), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const fk = P.id + '-tts-' + key; await Store.putFile(fk, new Blob([u8], { type: r.mime || 'audio/mpeg' })); cache.music.delete(fk);
@@ -522,17 +545,19 @@ async function editor(id) {
   function voiceBox() {
     const vo = P.voice, lines = P.subs.filter(s => (s.vi || '').trim()).sort((a, b) => a.s - b.s), need = lines.filter(s => !clipOf(P, s)).length;
     const long = lines.filter(s => { const c = clipOf(P, s); return c && c.dur > s.e - s.s + 0.15; });
-    return `<div class="box"><h3>Giọng đọc AI tiếng Việt</h3>
+    const mine = myVoices(), cur = mine.find(v => v.id === vo.voice);
+    return `<div class="box"><h3>Giọng đọc tiếng Việt</h3>
       <label class="tg"><input type="checkbox" data-vo="on" ${vo.on ? 'checked' : ''}> Đọc phụ đề tiếng Việt thành giọng nói</label>
       ${vo.on ? `<div class="fg">
-        <label class="fl">Giọng<select data-vo="voice">${VTYPES.map(([k, t]) => { const vs = VOICES.filter(v => vType(v.name) === k); return vs.length ? `<optgroup label="${t}">${vs.map(v => `<option value="${v.name}" ${v.name === vo.voice ? 'selected' : ''}>${vLabel(v)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
+        <label class="fl">Giọng<select data-vo="voice"><optgroup label="Giọng của bạn (mô phỏng giọng thật)">${mine.map(v => `<option value="${v.id}" ${v.id === vo.voice ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}<option value="__new">+ Tạo giọng mô phỏng mới...</option></optgroup>${VTYPES.map(([k, t]) => { const vs = VOICES.filter(v => vType(v.name) === k); return vs.length ? `<optgroup label="${t}">${vs.map(v => `<option value="${v.name}" ${v.name === vo.voice ? 'selected' : ''}>${vLabel(v)}</option>`).join('')}</optgroup>` : ''; }).join('')}</select></label>
         <label class="fl">Tốc độ đọc<select data-vo="speed">${SPEEDS.map(([k, t]) => `<option value="${k}" ${k === vo.speed ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label class="fl">Âm lượng giọng<input type="range" min="0" max="2" step="0.05" data-vo="vol" value="${vo.vol}"></label>
         <label class="tg"><input type="checkbox" data-vo="duck" ${vo.duck ? 'checked' : ''}> Nhạc tự nhỏ lại khi đang đọc</label></div>
+        ${cur ? `<p class="muted">Đang dùng giọng mô phỏng <b>${esc(cur.name)}</b>, tạo ngày ${new Date(cur.at).toLocaleDateString('vi-VN')}. <button class="lnk" id="voDelMine">Bỏ giọng này khỏi danh sách</button></p>` : ''}
         ${lines.length ? `<div class="pr" style="margin-top:10px"><button class="btn sm" id="voGen" ${need ? '' : 'disabled'}>${need ? `Tạo giọng đọc (${need} dòng)` : 'Đã có giọng cho mọi dòng'}</button><span class="muted" id="voMsg"></span></div>
         <ul class="vvo">${lines.map(s => { const c = clipOf(P, s), len = s.e - s.s; return `<li class="${c ? (c.dur > len + 0.15 ? 'warn' : 'ok') : ''}"><button class="lnk" data-go="${s.s}">${fmtT(s.s)}</button> ${esc(s.vi.trim().slice(0, 60))}<span>${c ? (c.dur > len + 0.15 ? `đọc ${c.dur}s, dài hơn phụ đề ${len.toFixed(1)}s` : `✓ ${c.dur}s`) : 'chưa có giọng'}</span></li>`; }).join('')}</ul>
         ${long.length ? '<button class="lnk" id="voFit">Kéo dài các dòng phụ đề cho vừa giọng đọc</button>' : ''}` : '<p class="muted">Chưa có dòng phụ đề tiếng Việt nào. Vào tab Phụ đề để thêm trước.</p>'}
-        <p class="muted">Giọng đọc của Google Cloud, cần thêm khoá <b>GOOGLE_TTS_KEY</b> trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
+        <p class="muted">Giọng AI có sẵn cần khoá <b>GOOGLE_TTS_KEY</b>, giọng mô phỏng cần khoá <b>GEMINI_API_KEY</b> trên Supabase (xem README). Sửa chữ, đổi giọng hoặc tốc độ thì bấm tạo lại. Nên chọn "Bỏ hết âm thanh gốc" để không lẫn giọng Trung.</p>` : ''}</div>`;
   }
   async function genVoices() {
     if (busy) return; const C = window.Cloud;
@@ -542,7 +567,7 @@ async function editor(id) {
     const btn = $('#voGen'); if (btn) btn.disabled = true;
     const queue = [...todo], worker = async () => { while (queue.length && !err) { const s = queue.shift(); try { await makeVoice(P, s); } catch (e) { err = e; } done++; msg(); } };
     await Promise.all([worker(), worker()]); busy = false; save(); audioChanged();
-    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
+    if (err) { const m = String(err.message || err); toast(err.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README)' : m.includes('no_google_key') ? 'Chưa thêm khoá GOOGLE_TTS_KEY trên Supabase (xem README)' : m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase (xem README)' : 'Tạo giọng lỗi: ' + m); }
     else toast('Đã tạo giọng đọc. Bấm ▶ để nghe thử');
     if (tab === 'audio') render(); timeline();
   }
@@ -550,6 +575,55 @@ async function editor(id) {
     const lines = P.subs.filter(s => (s.vi || '').trim()).sort((a, b) => a.s - b.s);
     lines.forEach((s, i) => { const c = clipOf(P, s); if (!c) return; const next = lines[i + 1] ? lines[i + 1].s : P.dur; s.e = +Math.max(s.e, Math.min(next, s.s + c.dur + 0.15)).toFixed(2); });
     changed(true); audioChanged();
+  }
+  // ----- tạo giọng mô phỏng: ghi âm giọng mẫu + lời đồng ý -----
+  const CL = { src: null, con: null, rec: null };
+  const stopRec = () => { const r = CL.rec; if (!r) return; CL.rec = null; clearInterval(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); r.stream.getTracks().forEach(t => t.stop()); };
+  function cloneModal() {
+    CL.src = CL.con = null;
+    const part = (k, title, body) => `<div class="box" style="margin:12px 0"><h4 style="margin-top:0">${title}</h4>${body}
+      <div class="pr" style="flex-wrap:wrap"><button class="btn sm" data-rec="${k}">● Ghi âm</button><label class="btn ghost sm">Tải file ghi âm<input type="file" accept="audio/*,video/*" data-up="${k}" hidden></label><span class="muted" id="cv-${k}"></span></div>
+      <audio id="cvp-${k}" controls hidden style="width:100%;margin-top:8px"></audio></div>`;
+    K.modal(`<h3 style="margin-top:0">Tạo giọng mô phỏng giọng thật</h3>
+      <p class="muted">Google cần 2 đoạn ghi âm của <b>cùng một người</b>. Chỉ dùng giọng của chính bạn, hoặc của người đã đồng ý cho shop dùng giọng. Ghi ở chỗ yên tĩnh, micro cách miệng khoảng một gang tay, nói như bình thường.</p>
+      <label class="fl">Tên giọng<input id="cvName" value="Giọng của tôi" maxlength="60"></label>
+      ${part('src', '1. Giọng mẫu (10–30 giây)', `<p class="muted">Đọc tự nhiên đoạn này như đang livestream bán hàng:</p><blockquote class="vquote">${SAMPLE_READ}</blockquote>`)}
+      ${part('con', '2. Lời đồng ý (bắt buộc)', `<p class="muted">Chính người đó đọc rõ đúng câu này, Google sẽ kiểm tra:</p><blockquote class="vquote">${CONSENT_VI}</blockquote>`)}
+      <label class="tg"><input type="checkbox" id="cvOk"> Đây là giọng của tôi, hoặc người nói đã đồng ý cho shop dùng giọng này</label>
+      <div class="pr" style="margin-top:10px"><button class="btn" id="cvMake">Tạo giọng</button><span class="muted" id="cvMsg"></span></div>`);
+  }
+  async function setClip(k, blob) {
+    const info = $('#cv-' + k); if (info) info.textContent = 'Đang xử lý...';
+    try {
+      const w = await toWav(blob, k === 'src' ? 30 : 20), min = k === 'src' ? 10 : 3;
+      if (w.dur < min) { CL[k] = null; if (info) info.textContent = `Mới có ${w.dur.toFixed(1)} giây, cần ít nhất ${min} giây. Ghi lại nhé.`; return; }
+      CL[k] = w; if (info) info.textContent = `✓ ${w.dur.toFixed(1)} giây`; const a = $('#cvp-' + k); if (a) { a.src = URL.createObjectURL(w.blob); a.hidden = false; }
+    } catch (e) { CL[k] = null; if (info) info.textContent = 'Không đọc được file ghi âm này'; }
+  }
+  async function toggleRec(k, btn) {
+    if (CL.rec) { const same = CL.rec.k === k; stopRec(); if (same) return; }
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { return toast('Chưa có quyền dùng micro. Bấm biểu tượng ổ khoá trên thanh địa chỉ để cho phép'); }
+    const mr = new MediaRecorder(stream), chunks = [], t0 = Date.now(), max = k === 'src' ? 30 : 20;
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    mr.onstop = () => { btn.textContent = '● Ghi lại'; btn.classList.remove('alt'); setClip(k, new Blob(chunks, { type: mr.mimeType })); };
+    CL.rec = { k, mr, stream, timer: setInterval(() => { const sec = (Date.now() - t0) / 1000; btn.textContent = `■ Dừng (${sec.toFixed(0)}s)`; if (sec >= max) stopRec(); }, 250) };
+    btn.textContent = '■ Dừng (0s)'; btn.classList.add('alt'); mr.start(250);
+  }
+  async function makeClone() {
+    const msg = $('#cvMsg'), name = ($('#cvName').value || '').trim() || 'Giọng của tôi', C = window.Cloud;
+    if (!CL.src || !CL.con) return msg.textContent = 'Cần đủ 2 đoạn ghi âm.';
+    if (!$('#cvOk').checked) return msg.textContent = 'Hãy tick ô xác nhận đồng ý.';
+    if (!(C && C.on && C.admin && C.fn)) return msg.textContent = 'Giọng mô phỏng chỉ chạy khi web đã nối Supabase và đăng nhập admin.';
+    const b = $('#cvMake'); b.disabled = true; msg.textContent = 'Đang gửi cho Google tạo giọng, khoảng 10–30 giây...';
+    try {
+      const r = await C.fn('ai', { task: 'clone', name, source: CL.src.b64, consent: CL.con.b64 });
+      if (!r || !r.id) throw new Error((r && r.error) || 'Không nhận được giọng');
+      saveMyVoices([{ id: r.id, name, at: Date.now() }, ...myVoices()]); P.voice.voice = r.id; P.voice.on = true;
+      $('#modal').hidden = true; audioChanged(); render(); toast('Đã tạo giọng "' + name + '". Bấm "Tạo giọng đọc" để đọc phụ đề bằng giọng này');
+    } catch (e) {
+      const m = String(e.message || e); b.disabled = false;
+      msg.textContent = m.includes('no_gemini_key') ? 'Chưa thêm khoá GEMINI_API_KEY trên Supabase (xem README).' : e.status === 404 ? 'Chưa cài hàm AI trên Supabase (xem README).' : 'Google chưa tạo được giọng: ' + m + '. Thử ghi lại rõ hơn, đọc đúng câu đồng ý.';
+    }
   }
   async function showOut() {
     const box = $('#xOut'); if (!box || !P.export) return;
@@ -605,6 +679,8 @@ async function editor(id) {
     if (el.dataset.rf) { const r = P.regions.find(x => x.id === sel); r[el.dataset.rf] = val; return changed(el.dataset.rf === 'all'); }
     if (el.dataset.av) { P.audio.vol = val; return audioChanged(); }
     if (el.hasAttribute('data-mv')) { P.music.vol = val; return audioChanged(); }
+    if (el.dataset.vo === 'voice' && el.value === '__new') { el.value = P.voice.voice; return cloneModal(); }
+    if (el.dataset.vo === 'voice' && el.value === P.voice.voice) return;
     if (el.dataset.vo) { const k = el.dataset.vo; P.voice[k] = k === 'speed' ? +el.value : val; audioChanged(); if (k !== 'vol') render(); return; }
     if (el.dataset.lg) { P.logo[el.dataset.lg] = val; return changed(); }
   };
@@ -613,6 +689,7 @@ async function editor(id) {
     if (el.name === 'am') { P.audio.mode = el.value; audioChanged(); render(); }
     if (el.dataset.of) { P.out[el.dataset.of] = el.dataset.of === 'q' ? +el.value : el.value; size(); changed(true); }
     if (el.id === 'oReg') { sel = el.value; draw(); }
+    if (el.dataset.up && el.files[0]) setClip(el.dataset.up, el.files[0]);
     if (el.id === 'mFile' && el.files[0]) { const f = el.files[0]; if (f.size > 30 * 1048576) return toast('File nhạc tối đa 30 MB'); await Store.putFile(P.id + '-music', f); P.music.mode = 'file'; P.music.name = f.name; audioChanged(); render(); }
   };
   app.onclick = async e => {
@@ -632,6 +709,9 @@ async function editor(id) {
     if (b.dataset.mood) { const same = P.music.mode === 'gen' && P.music.mood === b.dataset.mood; P.music.mode = 'gen'; P.music.mood = b.dataset.mood; audioChanged(); render(); if (!same && !playing) { toast('Đang soạn nhạc ' + MOODS[b.dataset.mood].name + '... bấm ▶ để nghe'); } return; }
     if (b.id === 'mSeed') { P.music.seed = (P.music.seed || 1) + 1; audioChanged(); toast('Đã đổi giai điệu. Bấm ▶ để nghe'); return; }
     if (b.hasAttribute('data-mfile')) { $('#mFile').click(); return; }
+    if (b.dataset.rec) return toggleRec(b.dataset.rec, b);
+    if (b.id === 'cvMake') return makeClone();
+    if (b.id === 'voDelMine') { saveMyVoices(myVoices().filter(v => v.id !== P.voice.voice)); P.voice.voice = 'vi-VN-Wavenet-A'; audioChanged(); render(); return; }
     if (b.id === 'voGen') return genVoices();
     if (b.id === 'voFit') return fitVoices();
     if (b.hasAttribute('data-mnone')) { P.music.mode = 'none'; audioChanged(); render(); return; }
@@ -640,7 +720,7 @@ async function editor(id) {
     if (b.id === 'tPaste') return pasteModal();
     if (b.id === 'tApply') { const lines = $('#tIn').value.split('\n'), rows = P.subs.filter(x => x.zh); rows.forEach((x, i) => { if (lines[i] != null && lines[i].trim()) x.vi = lines[i].trim(); }); $('#modal').hidden = true; changed(true); toast('Đã điền bản dịch'); return; }
     if (b.id === 'tCopy') { navigator.clipboard.writeText($('#tZh').value).then(() => toast('Đã sao chép chữ Trung'), () => { $('#tZh').select(); toast('Bấm Ctrl+C để sao chép'); }); return; }
-    if (b.hasAttribute('data-mclose')) { $('#modal').hidden = true; return; }
+    if (b.hasAttribute('data-mclose')) { stopRec(); $('#modal').hidden = true; return; }
     if (b.id === 'xSrt') { download(safeName(P.name) + '.srt', new Blob([srt(P)], { type: 'text/plain' })); return; }
     if (b.id === 'xRun') return runExport();
     if (b.id === 'xCancel' && xctl.cancel) { xctl.cancel(); return; }
@@ -690,7 +770,7 @@ async function editor(id) {
     finally { busy = false; xa.close(); xctl.cancel = null; const b2 = $('#xRun'); if (b2) b2.disabled = false; const c2 = $('#xCancel'); if (c2) c2.hidden = true; const bb = $('#xBar'); if (bb) bb.hidden = true; }
   }
 
-  cleanup = () => { playing = false; cancelAnimationFrame(raf); stopAudio(); if (ac) ac.close(); if (xctl.cancel) xctl.cancel(); V.pause(); V.remove(); document.removeEventListener('keydown', onKey); clearTimeout(saveT); Store.put(P); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+  cleanup = () => { stopRec(); playing = false; cancelAnimationFrame(raf); stopAudio(); if (ac) ac.close(); if (xctl.cancel) xctl.cancel(); V.pause(); V.remove(); document.removeEventListener('keydown', onKey); clearTimeout(saveT); Store.put(P); setTimeout(() => URL.revokeObjectURL(url), 1000); };
   size(); render(); timeline();
   await once(V, 'loadeddata').catch(() => toast('Trình duyệt không phát được video này. Thử Chrome, hoặc đổi video sang mp4 (H.264).'));
   draw(); head(); mixdown(P).catch(() => {});

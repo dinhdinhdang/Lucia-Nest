@@ -1,6 +1,7 @@
 // Supabase Edge Function "ai" cho trang Admin: dịch phụ đề, đọc chữ Trung trên khung hình (Claude)
-// và đọc phụ đề tiếng Việt thành giọng nói (Google Cloud Text-to-Speech). Chỉ admin đã đăng nhập gọi được.
-// Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, GOOGLE_TTS_KEY. Không bao giờ nằm trong trình duyệt.
+// và đọc phụ đề tiếng Việt thành giọng nói: giọng AI có sẵn (Google Cloud Text-to-Speech) hoặc giọng mô phỏng
+// theo giọng thật của một người (Gemini voice replication). Chỉ admin đã đăng nhập gọi được.
+// Khoá cất ở Supabase (Edge Functions → Secrets): ANTHROPIC_API_KEY, GOOGLE_TTS_KEY, GEMINI_API_KEY. Không bao giờ nằm trong trình duyệt.
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
 
 const MODEL = "claude-opus-5-5";
@@ -77,17 +78,77 @@ async function googleSpeak(text: string, voice: string, rate: number) {
   return j.audioContent as string; // mp3 dạng base64
 }
 
+// Giọng mô phỏng: Gemini voice replication (https://ai.google.dev/gemini-api/docs/voice-replication).
+// Cần 1 đoạn ghi âm mẫu 10–30 giây và 1 đoạn chính người đó đọc lời đồng ý của Google.
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
+const GEMINI_TTS_MODEL = "gemini-3.8-flash-tts";
+function geminiKey() {
+  const key = Deno.env.get("GEMINI_API_KEY");
+  if (!key) throw new Error("no_gemini_key");
+  return key;
+}
+// Tìm trong JSON trả về: chuỗi đầu tiên thoả điều kiện / mọi object thoả điều kiện
+function findStr(o: unknown, ok: (s: string) => boolean, depth = 0): string | undefined {
+  if (typeof o === "string") return ok(o) ? o : undefined;
+  if (!o || typeof o !== "object" || depth > 8) return;
+  for (const v of Object.values(o as Record<string, unknown>)) { const r = findStr(v, ok, depth + 1); if (r) return r; }
+}
+function findObjs(o: unknown, ok: (x: Record<string, unknown>) => boolean, out: Record<string, unknown>[] = [], depth = 0) {
+  if (!o || typeof o !== "object" || depth > 8) return out;
+  if (!Array.isArray(o) && ok(o as Record<string, unknown>)) out.push(o as Record<string, unknown>);
+  for (const v of Object.values(o as Record<string, unknown>)) findObjs(v, ok, out, depth + 1);
+  return out;
+}
+async function gemini(path: string, body: unknown) {
+  const r = await fetch(GEMINI + path, { method: "POST", headers: { "x-goog-api-key": geminiKey(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("gemini: " + (j.error?.message || r.status));
+  return j;
+}
+async function geminiClone(name: string, source: string, consent: string) {
+  const j = await gemini("/voices", {
+    store: true,
+    voice: {
+      model: GEMINI_TTS_MODEL, type: "replicated", display_name: name,
+      replicated: { source_audio: { mime_type: "audio/wav", data: source }, consent_audio: { mime_type: "audio/wav", data: consent } },
+    },
+  });
+  const id = findStr(j, (s) => /^voice_[\w-]+$/.test(s));
+  if (!id) throw new Error("gemini: no voice id");
+  return id;
+}
+async function geminiSpeak(text: string, voice: string, style: string) {
+  const j = await gemini("/interactions", {
+    model: GEMINI_TTS_MODEL,
+    input: [{ type: "user_input", content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style }] }] }],
+    response_format: { type: "audio" },
+    generation_config: { speech_config: [{ voice }] },
+  });
+  const audio = findObjs(j, (x) => x.type === "audio" && typeof x.data === "string").pop();
+  if (!audio) throw new Error("gemini: no audio");
+  return { audio: audio.data as string, mime: String(audio.mime_type || audio.mimeType || "audio/wav") };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method" }, 405);
   if (!(await isAdmin(req))) return json({ error: "not_admin" }, 403);
-  let body: { task?: string; lines?: string[]; images?: string[]; note?: string; text?: string; voice?: string; rate?: number };
+  let body: { task?: string; lines?: string[]; images?: string[]; note?: string; text?: string; voice?: string; rate?: number; style?: string; name?: string; source?: string; consent?: string };
   try { body = await req.json(); } catch { return json({ error: "bad_json" }, 400); }
 
-  if (body.task === "tts" || body.task === "voices") {
+  if (body.task === "tts" || body.task === "voices" || body.task === "clone") {
     try {
       if (body.task === "voices") return json({ voices: await googleVoices() });
+      if (body.task === "clone") {
+        const src = String(body.source || ""), con = String(body.consent || "");
+        if (src.length < 1000 || con.length < 1000 || src.length > 8e6 || con.length > 4e6) return json({ error: "bad_audio" }, 400);
+        return json({ id: await geminiClone(String(body.name || "Giọng của tôi").slice(0, 60), src, con) });
+      }
       const text = String(body.text || "").trim().slice(0, 2000);
+      if (/^voice(key)?_[\w-]+$/.test(String(body.voice))) {
+        if (!text) return json({ error: "too_short" }, 400);
+        return json(await geminiSpeak(text, String(body.voice), String(body.style || "").slice(0, 300) || "Giọng tự nhiên, vui vẻ, như đang giới thiệu sản phẩm"));
+      }
       const voice = /^vi-VN-[\w-]+$/.test(String(body.voice)) ? String(body.voice) : "vi-VN-Wavenet-A";
       const rate = Math.max(0.7, Math.min(1.4, Number(body.rate) || 1));
       if (!text) return json({ error: "too_short" }, 400);
@@ -95,7 +156,7 @@ Deno.serve(async (req) => {
     } catch (e) {
       console.error(e);
       const m = String((e as Error).message || e);
-      return json({ error: m }, m === "no_google_key" ? 500 : 502);
+      return json({ error: m }, m === "no_google_key" || m === "no_gemini_key" ? 500 : 502);
     }
   }
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "no_key" }, 500);

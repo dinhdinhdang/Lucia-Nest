@@ -66,6 +66,11 @@ Cách đọc chữ và dịch:
   4. Supabase → **Edge Functions → Secrets** → thêm `GOOGLE_TTS_KEY` = khoá vừa sao chép.
   5. Nếu đã tạo hàm `ai` trước đó: mở hàm `ai` trong Supabase, dán lại toàn bộ file `supabase/functions/ai/index.ts` bản mới, bấm **Deploy**. Chưa tạo thì làm theo bước 3 ở trên.
 
+**Giọng mô phỏng giọng thật** (cùng chỗ với giọng AI): ghi âm giọng của bạn khoảng 10–30 giây và đọc một câu đồng ý, Google (Gemini) tạo ra một giọng nghe giống bạn để đọc phụ đề. Trong ô chọn giọng, chọn **+ Tạo giọng mô phỏng mới...**, ghi âm ngay trên web (hoặc tải file ghi âm), tick ô xác nhận, bấm **Tạo giọng**. Giọng đã tạo nằm trong nhóm "Giọng của bạn" và lưu trên trình duyệt đang dùng. Chỉ dùng giọng của chính mình hoặc người đã đồng ý. Chi phí ước khoảng vài trăm đến 1.000đ cho mỗi phút giọng đọc. Cần cài một lần:
+  1. Vào https://aistudio.google.com, đăng nhập Gmail, bấm **Get API key → Create API key**. Nên chọn cùng dự án Google Cloud đã gắn thẻ thanh toán ở trên. Sao chép khoá.
+  2. Supabase → **Edge Functions → Secrets** → thêm `GEMINI_API_KEY` = khoá vừa sao chép.
+  3. Mở hàm `ai` trong Supabase, dán lại toàn bộ file `supabase/functions/ai/index.ts` bản mới, bấm **Deploy**.
+
 Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài.
 
 ## Trước khi bán thật
