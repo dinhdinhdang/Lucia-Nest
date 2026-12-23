@@ -53,7 +53,9 @@ async function call(url: string, init: RequestInit = {}, timeout?: number): Prom
   return j;
 }
 const form = (o: Obj) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]));
-const postForm = (url: string, o: Obj, headers: Obj = {}, timeout?: number) => call(url, { method: "POST", body: form(o), headers }, timeout);
+// Ghi rõ Content-Type: nếu để fetch tự điền thì có thêm ";charset=UTF-8", TikTok có thể báo "request parameters are malformed"
+const postForm = (url: string, o: Obj, headers: Obj = {}, timeout?: number) =>
+  call(url, { method: "POST", body: form(o).toString(), headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers } }, timeout);
 const postJson = (url: string, o: unknown, token: string) =>
   call(url, { method: "POST", body: JSON.stringify(o), headers: { Authorization: "Bearer " + token, "Content-Type": "application/json; charset=UTF-8" } });
 const get = (url: string, q: Obj = {}, token = "") => call(url + (Object.keys(q).length ? "?" + form(q) : ""), token ? { headers: { Authorization: "Bearer " + token } } : {});
