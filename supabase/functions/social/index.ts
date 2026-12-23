@@ -423,6 +423,21 @@ async function isAdmin(req: Request): Promise<boolean> {
   const r = await send(`${SB}/rest/v1/rpc/is_admin`, { method: "POST", headers: { apikey: key, Authorization: auth, "Content-Type": "application/json" }, body: "{}" });
   return r.ok && (await r.json()) === true;
 }
+// ---------- Shopee Affiliate ----------
+const shopee = async () => { const c = (await conf("shopee")) || {}; return { aff_id: c.aff_id || "", app_id: c.app_id || "", has_secret: !!(c.app_id && c.secret) }; };
+async function shopeeSearch(q: string) {
+  const c = await conf("shopee");
+  if (!c?.app_id || !c?.secret) throw new Stop("Chưa điền App ID và mã bí mật Shopee");
+  const body = JSON.stringify({ query: `{productOfferV2(keyword:${JSON.stringify(q)},sortType:1,page:1,limit:20){nodes{productName imageUrl priceMin sales commissionRate offerLink}}}` });
+  const ts = Math.floor(Date.now() / 1000), hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(c.app_id + ts + body + c.secret));
+  const sign = [...new Uint8Array(hash)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const j = await call("https://open-api.affiliate.shopee.vn/graphql", { method: "POST", body, headers: { "Content-Type": "application/json", Authorization: `SHA256 Credential=${c.app_id}, Timestamp=${ts}, Signature=${sign}` } }, 20_000);
+  if (j.errors?.length) {
+    const e = j.errors[0], code = Number(e.extensions?.code);
+    throw new Stop(code === 10020 ? "Shopee báo sai App ID hoặc mã bí mật" : code === 10035 ? "Tài khoản này chưa được Shopee mở Open API" : code === 10030 ? "Tìm nhiều quá, chờ một lát rồi thử lại" : "Shopee: " + String(e.extensions?.message || e.message).slice(0, 200));
+  }
+  return (j.data?.productOfferV2?.nodes || []).filter((x: Obj) => /^https:\/\/([a-z-]+\.)*(shopee\.vn|shp\.ee)\//.test(x.offerLink || "")).map((x: Obj) => ({ name: String(x.productName || ""), img: x.imageUrl || "", price: Number(x.priceMin) || 0, sales: Number(x.sales) || 0, rate: Number(x.commissionRate) || 0, link: x.offerLink }));
+}
 // Đồng hồ có chạy và có gọi vào được không
 async function clockState(fnUrl: string): Promise<string> {
   const last = await conf("last_tick");
@@ -460,13 +475,25 @@ Deno.serve(async (req) => {
     switch (b.task) {
       case "accounts": {
         if ((await conf("fn_url")) !== fnUrl) await setConf("fn_url", fnUrl);
-        const [accounts, clock] = await Promise.all([overview(), b.clock ? clockState(fnUrl) : null]);
-        return json({ accounts, clock });
+        const [accounts, clock, sp] = await Promise.all([overview(), b.clock ? clockState(fnUrl) : null, shopee()]);
+        return json({ accounts, clock, shopee: sp });
       }
       case "save_app": {
         const old = (await conf("app:" + p)) || {}, id = String(b.id || "").trim(), secret = String(b.secret || "").trim() || (old.id === id ? old.secret : "");
         if (!id || !secret) throw new Stop("Điền đủ ID và mã bí mật của app");
         await setConf("app:" + p, { id, secret }); return json({ ok: true });
+      }
+      case "shopee_save": {
+        const old = (await conf("shopee")) || {}, aff_id = String(b.aff_id || "").trim().replace(/^an_/, ""), app_id = String(b.app_id || "").trim();
+        if (!/^\d{5,20}$/.test(aff_id)) throw new Stop("Affiliate ID là một dãy số, bạn xem lại nhé");
+        const secret = app_id ? String(b.secret || "").trim() || (old.app_id === app_id ? old.secret : "") : "";
+        if (app_id && !secret) throw new Stop("Điền thêm mã bí mật của app, hoặc để trống App ID");
+        await setConf("shopee", { aff_id, app_id, secret }); return json({ shopee: await shopee() });
+      }
+      case "shopee_search": {
+        const q = String(b.q || "").trim().slice(0, 120);
+        if (!q) throw new Stop("Gõ tên sản phẩm trước nhé");
+        return json({ items: await shopeeSearch(q) });
       }
       case "auth_url": return json({ url: await authUrl(p, String(b.redirect_uri), String(b.state)) });
       case "auth_finish": await finishAuth(p, String(b.code), String(b.redirect_uri)); return json({ ok: true });
