@@ -3,7 +3,7 @@
 const BANKS = [['970436', 'Vietcombank'], ['970415', 'VietinBank'], ['970418', 'BIDV'], ['970405', 'Agribank'], ['970407', 'Techcombank'], ['970422', 'MB Bank'], ['970416', 'ACB'], ['970432', 'VPBank'], ['970423', 'TPBank'], ['970403', 'Sacombank']];
 const REGIONS = { hcm: 'Nội thành TP HCM', mn: 'Miền Nam', mt: 'Miền Trung, Tây Nguyên', hn: 'Hà Nội', mb: 'Miền Bắc' };
 const CARRIERS = ['GHN', 'GHTK', 'Viettel Post', 'J&T Express'];
-const MENU = [['admin', 'Tổng quan'], ['admin-orders', 'Đơn hàng'], ['admin-products', 'Sản phẩm'], ['admin-inventory', 'Kho hàng'], ['admin-channels', 'Kênh bán hàng'], ['admin-reports', 'Báo cáo'], ['admin-coupons', 'Mã giảm giá'], ['admin-viral', 'Video viral'], ['admin-video', 'Studio Video'], ['admin-blog', 'Blog'], ['admin-seo', 'SEO'], ['admin-theme', 'Giao diện'], ['admin-pages', 'Trang nội dung'], ['admin-settings', 'Cài đặt']];
+const MENU = [['admin', 'Tổng quan'], ['admin-orders', 'Đơn hàng'], ['admin-products', 'Sản phẩm'], ['admin-inventory', 'Kho hàng'], ['admin-channels', 'Kênh bán hàng'], ['admin-reports', 'Báo cáo'], ['admin-coupons', 'Mã giảm giá'], ['admin-viral', 'Video viral'], ['admin-video', 'Studio Video'], ['admin-social', 'Đăng bài'], ['admin-blog', 'Blog'], ['admin-seo', 'SEO'], ['admin-theme', 'Giao diện'], ['admin-pages', 'Trang nội dung'], ['admin-settings', 'Cài đặt']];
 let E = null;            // sản phẩm đang sửa
 let pBrand = '';
 let oTab = 'all', oQ = '', oPay = '', oCh = '', oRec = '', pQ = '', pCat = '';
@@ -940,6 +940,7 @@ window.renderAdmin = h => {
   else if (h.startsWith('admin-blog-')) blogEditor(h.slice(11));
   else if (h === 'admin-seo') seoPage();
   else if (h.startsWith('admin-viral') && window.renderViral) window.renderViral(h, { shell, modal });
+  else if (h.startsWith('admin-social') && window.renderSocial) window.renderSocial(h, { shell, modal });
   else if (h.startsWith('admin-video') && window.renderVideo) window.renderVideo(h, { shell, modal });
   else dash();
   document.title = 'Quản trị · Lucia Nest';

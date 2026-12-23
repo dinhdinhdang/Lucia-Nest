@@ -420,7 +420,7 @@ async function list() {
   <label class="vdrop" id="vDrop"><input type="file" id="vFile" accept="video/*" hidden><b>+ Tải video gốc lên</b><span class="muted">Bấm để chọn hoặc kéo thả file mp4, mov, webm vào đây</span></label>
   ${items.length ? `<div class="scroll"><table class="tb"><tr><th></th><th>Video</th><th>Độ dài</th><th>Phụ đề</th><th>Trạng thái</th><th>Cập nhật</th><th></th></tr>
   ${items.map(p => `<tr><td class="th"><img class="vthumb" src="${p.thumb}" alt=""></td><td><a class="lnk" href="#admin-video-${p.id}"><b>${esc(p.name)}</b></a><br><span class="muted">${p.w}×${p.h} · ${fmtMB(p.size)}</span></td><td>${fmtT(p.dur)}</td><td>${p.subs.filter(s => s.vi).length}/${p.subs.length}</td><td><span class="pay-b ${STATUS[p.status][1]}">${STATUS[p.status][0]}</span></td><td class="nowrap">${new Date(p.updated).toLocaleString('vi-VN')}</td>
-  <td class="nowrap"><a class="lnk" href="#admin-video-${p.id}">Sửa</a>${p.export ? ` · <button class="lnk" data-dl="${p.id}">Tải video</button>` : ''} · <button class="lnk" data-rm="${p.id}">Xoá</button></td></tr>`).join('')}</table></div>` : '<p class="muted">Chưa có video nào.</p>'}`);
+  <td class="nowrap"><a class="lnk" href="#admin-video-${p.id}">Sửa</a>${p.export ? ` · <button class="lnk" data-dl="${p.id}">Tải video</button> · <button class="lnk" data-post="${p.id}">Đăng bài</button>` : ''} · <button class="lnk" data-rm="${p.id}">Xoá</button></td></tr>`).join('')}</table></div>` : '<p class="muted">Chưa có video nào.</p>'}`);
   const inp = L().$('#vFile'), drop = L().$('#vDrop');
   inp.onchange = () => inp.files[0] && addVideo(inp.files[0]);
   drop.ondragover = e => { e.preventDefault(); drop.classList.add('on'); }; drop.ondragleave = () => drop.classList.remove('on');
@@ -429,6 +429,7 @@ async function list() {
   app.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.dl) { const p = items.find(x => x.id === b.dataset.dl), f = await Store.file(p.id + '-out'); if (f) download(safeName(p.name) + (p.export.type.includes('mp4') ? '.mp4' : '.webm'), f); else toast('Không tìm thấy video đã xuất'); }
+    if (b.dataset.post && window.socialFromVideo) window.socialFromVideo(b.dataset.post);
     if (b.dataset.rm) { if (armed !== b.dataset.rm) { armed = b.dataset.rm; b.textContent = 'Bấm lần nữa để xoá'; return; } await Store.del(armed); toast('Đã xoá video'); list(); }
   };
 }
@@ -672,8 +673,8 @@ async function editor(id) {
     const box = $('#xOut'); if (!box || !P.export) return;
     const f = await Store.file(P.id + '-out'); if (!f || !$('#xOut')) return;
     const u = URL.createObjectURL(f); box.innerHTML = `<h4>Bản đã xuất (${new Date(P.export.at).toLocaleString('vi-VN')})</h4><video src="${u}" controls playsinline class="vout"></video>
-      <div class="pr"><button class="btn sm" id="xDl">Tải video về máy</button><span class="muted">${P.export.W}×${P.export.H} · ${fmtMB(f.size)}</span></div>
-      <p class="muted">Bước tiếp: đăng video này lên TikTok, Reels, Facebook. Khối tự động đăng bài sẽ nối với nút này ở giai đoạn sau.</p>`;
+      <div class="pr"><button class="btn sm" id="xPost">Đăng lên mạng xã hội</button><button class="btn ghost sm" id="xDl">Tải video về máy</button><span class="muted">${P.export.W}×${P.export.H} · ${fmtMB(f.size)}</span></div>`;
+    $('#xPost').onclick = () => window.socialFromVideo && window.socialFromVideo(P.id);
     $('#xDl').onclick = () => download(safeName(P.name) + (P.export.type.includes('mp4') ? '.mp4' : '.webm'), f);
   }
 
@@ -829,6 +830,10 @@ async function editor(id) {
 
 // Trang khác (vd Video viral) đưa một file video thẳng vào Studio: tạo dự án mới rồi mở trình chỉnh sửa
 window.videoAddFile = addVideo;
+// Trang Đăng bài lấy các video đã xuất từ đây
+window.videoExports = async () => (await Store.all().catch(() => [])).filter(p => p.export).sort((a, b) => b.export.at - a.export.at)
+  .map(p => ({ id: p.id, name: p.name, thumb: p.thumb, dur: p.dur, at: p.export.at, subs: p.subs.slice().sort((a, b) => a.s - b.s).map(s => (s.vi || '').trim()).filter(Boolean).join(' ') }));
+window.videoExportFile = id => Store.file(id + '-out');
 window.renderVideo = (h, kit) => {
   K = kit; if (cleanup) { const c = cleanup; cleanup = null; c(); }
   const id = h.slice('admin-video-'.length);

@@ -18,6 +18,9 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `video.js` – Studio Video trong Admin (bỏ giọng Trung, nhạc nền, che chữ Trung, phụ đề Việt, xuất video)
 - `viral.js` – Video viral trong Admin (bảng hot, tìm, kho, thống kê video Douyin/RedNote, chuyển thẳng sang Studio Video)
 - `supabase/viral.sql` – bảng dữ liệu cho Video viral
+- `social.js` – Đăng bài trong Admin (soạn bài, AI viết nội dung + hashtag, đăng ngay hoặc hẹn giờ lên 6 trang mạng xã hội)
+- `supabase/social.sql` – bảng bài đăng, tài khoản và đồng hồ hẹn giờ
+- `supabase/functions/social/index.ts` – hàm trên Supabase giữ kết nối và đăng bài
 - `viral-worker/` – máy thu thập chạy trên máy tính của bạn (Python + Edge/Chrome)
 - `supabase/functions/ai/index.ts` – hàm AI trên Supabase: dịch phụ đề, đọc chữ Trung (Claude), giọng đọc tiếng Việt (Google Cloud)
 
@@ -110,7 +113,32 @@ Cách đọc chữ và dịch:
   2. Supabase → **Edge Functions → Secrets** → thêm `GEMINI_API_KEY` = khoá vừa sao chép.
   3. Mở hàm `ai` trong Supabase, dán lại toàn bộ file `supabase/functions/ai/index.ts` bản mới, bấm **Deploy**.
 
-Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình), và nút gửi thẳng video sang khối tự động đăng bài. Video lấy từ Admin → Video viral được đưa thẳng vào Studio (xem phần trên).
+Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình). Video xuất xong bấm **Đăng lên mạng xã hội** để chuyển sang phần Đăng bài. Video lấy từ Admin → Video viral được đưa thẳng vào Studio (xem phần trên).
+
+## Đăng bài mạng xã hội (Admin → Đăng bài)
+Đăng một lần lên fanpage Facebook, Instagram, Threads, Pinterest, TikTok, YouTube. Lấy video vừa xuất từ Studio Video, tải ảnh/video khác lên, hoặc lấy ảnh sản phẩm. AI xem hình, phụ đề và thông tin sản phẩm rồi viết nội dung + hashtag riêng cho từng trang. Đăng ngay, hẹn giờ (không cần bật máy) hoặc lưu nháp.
+
+Cài một lần:
+1. Supabase → **SQL Editor** → dán toàn bộ `supabase/social.sql` → **Run**.
+2. **Edge Functions → Deploy a new function → Via Editor**: đặt tên `social`, dán toàn bộ `supabase/functions/social/index.ts`, bấm **Deploy**.
+3. Mở hàm `social` → Settings, **tắt Verify JWT** rồi Save. Đồng hồ hẹn giờ gọi vào không có phiên đăng nhập; hàm tự kiểm tra admin hoặc mã bí mật của đồng hồ.
+4. Mở hàm `ai`, dán lại bản mới, bấm **Deploy** (thêm phần viết nội dung).
+5. Admin → Đăng bài → **Kết nối trang**: bấm **Cài đặt** ở từng trang, làm theo các bước hiện ra. Mỗi trang cần một app nhà phát triển của riêng bạn (miễn phí).
+
+| Trang | Đăng được | Lưu ý |
+|---|---|---|
+| Facebook (fanpage) | chữ, ảnh, nhiều ảnh, video | Video dọc 9:16 dài 3–90 giây thành Reel. App Meta phải ở chế độ Live thì khách mới thấy bài |
+| Instagram | ảnh, nhiều ảnh, Reel | Cần tài khoản Business hoặc Creator. Tối đa 5 hashtag |
+| Threads | chữ, ảnh, nhiều ảnh, video | Tối đa 500 ký tự, 1 chủ đề |
+| Pinterest | ảnh, tối đa 5 ảnh, video | App mức Trial tạo ghim chỉ mình bạn thấy; phải xin duyệt Standard |
+| TikTok | video | Gửi vào Hộp thư trong app TikTok, bạn dán nội dung và bấm Đăng. TikTok không duyệt tự đăng công khai cho app nội bộ |
+| YouTube | video (Shorts nếu dọc, tối đa 3 phút) | Bấm Publish app trên Google Cloud, để Testing thì 7 ngày phải kết nối lại |
+
+- Mỗi file tối đa 50 MB (gói miễn phí Supabase). Video lớn hơn được nén bớt ngay trong trình duyệt. Nên dùng Chrome hoặc Edge trên máy tính.
+- Mất kết nối đúng lúc bấm đăng thì web không tự đăng lại, để tránh trùng bài; bạn kiểm tra trang rồi bấm **Thử lại**.
+- File tạm được dọn khỏi Supabase 7 ngày sau khi đăng xong.
+- Token và mã bí mật nằm trong bảng chỉ máy chủ đọc được.
+- Chỉ đăng video, hình bạn có quyền dùng.
 
 ## Trước khi bán thật
 1. Đổi tài khoản ngân hàng trong Admin → Cài đặt (hoặc `BANK` trong `data.js`).
