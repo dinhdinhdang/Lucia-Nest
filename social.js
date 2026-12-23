@@ -17,8 +17,9 @@ const MB = 1048576, MAX_FILE = 49 * MB;
 const BUNNY = window.LUCIA_BUNNY || 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs';
 const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
 
+let shop = {}, SQ = { q: '', list: null };
 let K = null, accs = null, fails = 0, boards = null, busy = '', cur = 'facebook', pollT = null;
-const blank = () => ({ id: null, name: '', media: [], on: null, content: {}, options: { privacy: 'public', board: '', link: '' }, product: '', note: '', tone: TONES[0], subs: '', hooks: [], by: '', at: '', saved: [] });
+const blank = () => ({ id: null, name: '', media: [], on: null, content: {}, options: { privacy: 'public', board: '', link: '', aff: null }, product: '', note: '', tone: TONES[0], subs: '', hooks: [], by: '', at: '', saved: [] });
 let D = blank();
 
 // ---------- tiện ích ----------
@@ -131,6 +132,63 @@ window.socialFromVideo = async id => {
   await autoWrite();
 };
 
+// ---------- link Shopee affiliate ----------
+// Có App ID + mã bí mật Open API thì tìm ngay trong web; chưa có thì mở Shopee cho bạn tìm rồi dán link sản phẩm về,
+// web tự đổi thành link affiliate bằng Affiliate ID.
+const AFF_IN = ['facebook', 'threads', 'youtube']; // trang ghi link thẳng vào nội dung; Pinterest dùng ô link riêng, Instagram và TikTok không bấm được link
+const affLine = a => 'Mua trên Shopee (link tiếp thị liên kết): ' + a.url;
+const noAff = (t, a) => a ? String(t || '').split('\n').filter(l => !l.includes(a.url)).join('\n').trimEnd() : String(t || '');
+const withAff = (p, t) => { const a = D.options.aff, x = noAff(t, a); return a && x.trim() && AFF_IN.includes(p) ? x + '\n\n' + affLine(a) : x; };
+function setAff(a) {
+  const old = D.options.aff; Object.values(D.content).forEach(c => { c.text = noAff(c.text, old); });
+  if (!D.options.link || (old && D.options.link === old.url)) D.options.link = a ? a.url : '';
+  D.options.aff = a; Object.keys(D.content).forEach(p => { D.content[p].text = withAff(p, D.content[p].text); });
+}
+function readShopee(raw) { // nhận link trên thanh địa chỉ, hoặc link affiliate tạo sẵn bên Shopee
+  const m = String(raw).match(/https?:\/\/\S+/), bad = m => { throw new Error(m); };
+  let u; try { u = new URL(m ? m[0] : 'https://' + String(raw).trim()); } catch (e) { bad('Dán link sản phẩm Shopee vào nhé'); }
+  if (u.hostname === 's.shopee.vn') return { url: 'https://s.shopee.vn' + u.pathname + u.search, name: SQ.q.trim() || 'Sản phẩm Shopee' };
+  if (/(^|\.)shp\.ee$/.test(u.hostname)) bad('Link chia sẻ này không đổi được. Mở nó ra rồi chép link trên thanh địa chỉ nhé');
+  if (!/^(www\.)?shopee\.vn$/.test(u.hostname)) bad('Đây không phải link Shopee Việt Nam');
+  const id = u.pathname.match(/-i\.(\d+)\.(\d+)/) || u.pathname.match(/\/product\/(\d+)\/(\d+)/); if (!id) bad('Link này không phải trang của một sản phẩm. Mở sản phẩm ra rồi chép link nhé');
+  let name = ''; if (/-i\.\d/.test(u.pathname)) try { name = decodeURIComponent(u.pathname.slice(1)).replace(/-i\.\d.*$/, '').replace(/-+/g, ' ').trim(); } catch (e) { /* tên lạ thì dùng chữ đã tìm */ }
+  return { page: `https://shopee.vn/product/${id[1]}/${id[2]}`, name: name || SQ.q.trim() || 'Sản phẩm Shopee' };
+}
+function pasteShopee(raw) {
+  let x; try { x = readShopee(raw); } catch (e) { return L().toast(e.message); }
+  const done = () => { setAff({ name: x.name.slice(0, 150), url: x.url || `https://s.shopee.vn/an_redir?origin_link=${encodeURIComponent(x.page)}&affiliate_id=${shop.aff_id}` }); L().toast('Đã gắn link Shopee'); if (here('admin-social')) paint(); };
+  if (x.url || shop.aff_id) done(); else shopSetup(done);
+}
+function findShopee(q) {
+  SQ.q = q.trim(); if (!SQ.q) return L().toast('Gõ tên sản phẩm trước nhé');
+  if (!shop.has_secret) return void window.open('https://shopee.vn/search?keyword=' + encodeURIComponent(SQ.q), '_blank', 'noopener');
+  return guard(async () => { setBusy('Đang tìm trên Shopee...'); SQ.list = (await fn({ task: 'shopee_search', q: SQ.q })).items; if (!SQ.list.length) L().toast('Shopee không có sản phẩm affiliate nào khớp, thử tên khác nhé'); });
+}
+function shopSetup(next) {
+  const { $, toast } = L();
+  K.modal(`<h2>Cài đặt Shopee Affiliate</h2><p>Chỉ cần Affiliate ID là gắn được link. Đây là dãy số của bạn trên <a class="lnk" href="https://affiliate.shopee.vn" target="_blank" rel="noopener">affiliate.shopee.vn ↗</a>. Không thấy thì tạo thử một link bên đó rồi mở ra: số nằm sau chữ <code>an_</code> trên thanh địa chỉ.</p>
+  <form id="fShop"><div class="fg"><label class="fl" style="grid-column:1/-1">Affiliate ID<input name="aff" value="${esc(shop.aff_id || '')}" autocomplete="off" placeholder="vd: 17312345678" required></label>
+  <label class="fl">App ID (nếu có)<input name="id" value="${esc(shop.app_id || '')}" autocomplete="off"></label>
+  <label class="fl">Mã bí mật của app (nếu có)<input name="secret" type="password" autocomplete="new-password" placeholder="${shop.has_secret ? 'Đã lưu, để trống nếu không đổi' : ''}"></label></div>
+  <p class="muted">Có App ID và mã bí mật (Shopee cấp ở mục <a class="lnk" href="https://affiliate.shopee.vn/open_api/list" target="_blank" rel="noopener">Open API ↗</a>) thì kết quả tìm kiếm hiện ngay trong web, kèm giá và hoa hồng.</p>
+  <button class="btn">Lưu</button></form>`);
+  $('#fShop').onsubmit = async e => {
+    e.preventDefault(); const f = e.target.elements, b = e.target.querySelector('.btn'); b.disabled = true;
+    try { shop = (await fn({ task: 'shopee_save', aff_id: f.aff.value, app_id: f.id.value, secret: f.secret.value })).shopee; $('#modal').hidden = true; toast('Đã lưu'); if (next) next(); else if (here('admin-social')) paint(); }
+    catch (err) { toast(/bad_task/.test(err.message) ? 'Hàm "social" trên Supabase là bản cũ, hãy dán lại bản mới (xem README)' : nice(err)); b.disabled = false; }
+  };
+}
+const vnd = n => Number(n).toLocaleString('vi-VN') + 'đ';
+function shopBox() {
+  const a = D.options.aff;
+  return `<div class="box"><h3>2. Gắn link Shopee (không bắt buộc)</h3>
+  ${a ? `<p><b>${esc(a.name)}</b><br><a class="lnk" href="${esc(/^https:\/\//.test(a.url) ? a.url : '#')}" target="_blank" rel="noopener">Mở thử link ↗</a> <button class="lnk" data-a="affdel">Bỏ link</button></p>` : ''}
+  <form id="sFind" class="vrow" style="margin:0;align-items:end"><label class="fl" style="flex:1">Tên sản phẩm<input name="q" value="${esc(SQ.q)}" placeholder="vd: túi tote canvas" autocomplete="off"></label><button class="btn sm">Tìm trên Shopee</button></form>
+  ${shop.has_secret && SQ.list && SQ.list.length ? `<div class="spick" style="margin-top:12px">${SQ.list.map((x, i) => `<button type="button" data-sp="${i}"><img src="${esc(x.img)}" alt="" referrerpolicy="no-referrer"><b>${esc(x.name.slice(0, 70))}</b><span>${vnd(x.price)}</span><span class="muted">Hoa hồng ${(x.rate * 100).toFixed(1).replace('.0', '')}% · đã bán ${x.sales}</span></button>`).join('')}</div>` : ''}
+  <form id="sPaste" class="vrow" style="margin:10px 0 0;align-items:end"><label class="fl" style="flex:1">${shop.has_secret ? 'Hoặc dán link sản phẩm' : 'Mở sản phẩm ưng ý trên Shopee, chép link rồi dán vào đây'}<input name="u" placeholder="https://shopee.vn/..." autocomplete="off"></label><button class="btn ghost sm">Gắn link</button></form>
+  <p style="margin:10px 0 0"><button class="lnk" data-a="shopset">Cài đặt Shopee Affiliate</button></p></div>`;
+}
+
 // ---------- kiểm tra trước khi đăng ----------
 function issues(p) {
   const c = cont(p), t = full(p, c), m = D.media, v = m[0] && m[0].type === 'video' ? m[0] : null, bad = [], warn = [], a = accs && accs[p];
@@ -147,6 +205,10 @@ function issues(p) {
   if (p === 'pinterest') { if (!D.options.board) bad.push('Chưa chọn bảng'); if (!c.title.trim()) bad.push('Chưa có tiêu đề'); if (m.length > 5) warn.push('Chỉ lấy 5 ảnh đầu'); if (v && v.dur < 4) bad.push('Video phải dài từ 4 giây'); }
   if (p === 'youtube') { if (!c.title.trim()) bad.push('Chưa có tiêu đề'); if (v && (v.dur > 180 || v.w > v.h)) warn.push('Sẽ là video thường, không phải Shorts'); }
   if (PL[p].title && c.title.length > PL[p].title) bad.push('Tiêu đề dài quá 100 ký tự');
+  const a2 = D.options.aff;
+  if (a2 && AFF_IN.includes(p) && t && !t.includes(a2.url)) warn.push('Chưa có link Shopee trong bài');
+  if (a2 && p === 'youtube' && v && v.dur <= 180 && v.w <= v.h) warn.push('Shorts không bấm được link trong mô tả');
+  if (a2 && (p === 'instagram' || p === 'tiktok')) warn.push('Không bấm được link trong bài, bạn dán link Shopee vào trang cá nhân nhé');
   return { bad, warn };
 }
 const picked = () => KEYS.filter(p => D.on && D.on.includes(p));
@@ -158,7 +220,7 @@ function page(h, title, body) {
   const m = L().$('#modal'); m.onclick = e => { if (e.target === m || e.target.closest('[data-mclose]')) m.hidden = true; };
 }
 async function loadAccounts(clock) {
-  const r = await fn({ task: 'accounts', clock: !!clock }); accs = {}; r.accounts.forEach(a => { accs[a.platform] = a; });
+  const r = await fn({ task: 'accounts', clock: !!clock }); accs = {}; r.accounts.forEach(a => { accs[a.platform] = a; }); shop = r.shopee || {};
   return r;
 }
 const dot = p => `<i class="sdot" style="background:${PL[p].c}"></i>`;
@@ -181,7 +243,8 @@ function paint() {
       <button class="btn ghost sm" data-a="prod">Lấy ảnh sản phẩm</button></div>
       <p class="muted">1 video hoặc tối đa 10 ảnh mỗi bài.</p></div>
 
-    <div class="box"><h3>2. Nhờ AI viết nội dung</h3><div class="fg">
+    ${shopBox()}
+    <div class="box"><h3>3. Nhờ AI viết nội dung</h3><div class="fg">
       <label class="fl">Sản phẩm<select data-d="product"><option value="">Không gắn sản phẩm</option>${PRODUCTS.map(p => `<option value="${esc(p.id)}" ${p.id === D.product ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label class="fl">Giọng văn<select data-d="tone">${TONES.map(t => `<option ${t === D.tone ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="fl" style="grid-column:1/-1">Ý bạn muốn nói (không bắt buộc)<textarea data-d="note" rows="2" placeholder="vd: mẫu mới về 3 màu, giảm 10% đến chủ nhật">${esc(D.note)}</textarea></label>
@@ -190,9 +253,9 @@ function paint() {
       <p class="muted">AI xem hình, phụ đề và thông tin sản phẩm rồi viết riêng cho từng trang đã chọn. Hashtag do AI chọn theo hiểu biết chung, không phải số liệu trend theo ngày. Bạn đọc lại trước khi đăng nhé.</p>
       ${D.hooks.length ? `<h4>Câu mở đầu khác (bấm để thay vào ${PL[cur].n})</h4><div class="shook">${D.hooks.map((h, i) => `<button data-hook="${i}">${esc(h)}</button>`).join('')}</div>` : ''}</div>
   </div><div>
-    <div class="box"><h3>3. Đăng lên đâu</h3><div class="chips">${KEYS.map(p => `<label class="chip"><input type="checkbox" data-pl="${p}" ${on.includes(p) ? 'checked' : ''}>${dot(p)}${PL[p].n}</label>`).join('')}</div>
+    <div class="box"><h3>4. Đăng lên đâu</h3><div class="chips">${KEYS.map(p => `<label class="chip"><input type="checkbox" data-pl="${p}" ${on.includes(p) ? 'checked' : ''}>${dot(p)}${PL[p].n}</label>`).join('')}</div>
       ${on.length ? `<div class="tabs adm-tabs" style="margin:16px 0 10px">${on.map(p => `<button data-cur="${p}" class="${p === cur ? 'on' : ''}">${PL[p].n}</button>`).join('')}</div>${editor(cur)}` : '<p class="muted">Chọn ít nhất một trang.</p>'}</div>
-    <div class="box"><h3>4. Đăng</h3><div id="sCheck">${check()}</div>
+    <div class="box"><h3>5. Đăng</h3><div id="sCheck">${check()}</div>
       <label class="fl">Hẹn giờ (bỏ trống để đăng ngay)<input type="datetime-local" data-d="at" value="${esc(D.at)}" min="${localInput(Date.now())}"></label>
       <div class="vrow" style="margin:8px 0 0"><button class="btn ghost sm" data-a="slot">Xếp vào khung giờ trống</button><label class="fl" style="flex:1">Khung giờ của shop<input data-pref="slots" value="${esc(slots().join(', '))}" placeholder="11:30, 19:30, 21:00"></label></div>
       <div class="vrow" style="margin:12px 0 0"><button class="btn" data-a="go" id="sGo" ${busy ? 'disabled' : ''}>${D.at ? 'Hẹn giờ đăng' : 'Đăng ngay'}</button>
@@ -200,6 +263,8 @@ function paint() {
   </div></div>`);
   scrollTo(0, y);
   $('#sFile').onchange = e => addFiles(e.target.files);
+  $('#sFind').onsubmit = e => { e.preventDefault(); if (!busy) findShopee(e.target.elements.q.value); };
+  $('#sPaste').onsubmit = e => { e.preventDefault(); if (!busy) pasteShopee(e.target.elements.u.value); };
   app.oninput = e => {
     if (!here('admin-social')) return; const t = e.target, d = t.dataset;
     if (d.d) D[d.d] = t.value;
@@ -216,12 +281,14 @@ function paint() {
   app.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.cur) { cur = d.cur; paint(); }
-    if (d.copyall) { const c = cont(cur); picked().forEach(p => { if (p !== cur) D.content[p] = { title: cont(p).title || c.title || D.name, text: c.text, tags: c.tags.slice(0, PL[p].tags || 10) }; }); toast('Đã chép sang các trang còn lại'); paint(); }
+    if (d.copyall) { const c = cont(cur); picked().forEach(p => { if (p !== cur) D.content[p] = { title: cont(p).title || c.title || D.name, text: withAff(p, c.text), tags: c.tags.slice(0, PL[p].tags || 10) }; }); toast('Đã chép sang các trang còn lại'); paint(); }
     if (d.hook != null) { const c = cont(cur), rest = c.text.split('\n').slice(1).join('\n'); c.text = D.hooks[+d.hook] + (rest ? '\n' + rest : ''); paint(); }
     if (busy) return;
     if (d.del) { D.media.splice(+d.del, 1); paint(); }
     if (d.left) { const i = +d.left; [D.media[i - 1], D.media[i]] = [D.media[i], D.media[i - 1]]; paint(); }
     if (d.pad) guard(async () => { const m = D.media[+d.pad]; D.media[+d.pad] = await addImage(m.file, m.w / m.h < 0.8 ? 0.8 : 1.91); });
+    if (d.sp) { const x = SQ.list[+d.sp]; setAff({ name: x.name.slice(0, 150), url: x.link }); toast('Đã gắn link Shopee'); paint(); }
+    if (d.a === 'affdel') { setAff(null); paint(); } if (d.a === 'shopset') shopSetup(); if (d.a === 'affadd') { const c = cont(cur); c.text = c.text.trim() ? withAff(cur, c.text) : affLine(D.options.aff); paint(); }
     if (d.a === 'studio') pickStudio(); if (d.a === 'prod') pickProduct(); if (d.a === 'ai') writeAI();
     if (d.a === 'slot') guard(async () => { D.at = localInput(await nextSlot()); });
     if (d.a === 'draft') submit(true); if (d.a === 'go') confirmGo(); if (d.a === 'new') { D = blank(); start(); }
@@ -234,6 +301,7 @@ function editor(p) {
   <label class="fl" style="margin-top:8px">Nội dung<textarea data-c="text" rows="8">${esc(c.text)}</textarea></label>
   <label class="fl" style="margin-top:8px">${p === 'threads' ? 'Chủ đề (1 hashtag)' : 'Hashtag'}<input data-c="tags" value="${esc(c.tags.map(t => '#' + t).join(' '))}" placeholder="#tuixach #luciannest"></label>
   <p class="muted" id="sCount">${count(p)}</p>
+  ${o.aff && AFF_IN.includes(p) && !c.text.includes(o.aff.url) ? '<button class="lnk" data-a="affadd">Chèn link Shopee vào cuối bài này</button>' : ''}
   ${p === 'pinterest' ? `<div class="fg"><label class="fl">Bảng<select data-o="board"><option value="">${boards ? 'Chọn bảng' : 'Đang tải...'}</option>${(boards || []).map(b => `<option value="${esc(b.id)}" ${b.id === o.board ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
     <label class="fl">Link khi bấm vào ghim<input data-o="link" type="url" value="${esc(o.link)}" placeholder="${esc(prod ? 'link sản phẩm' : 'https://')}"></label></div>` : ''}
   ${p === 'youtube' ? `<label class="fl">Ai xem được<select data-o="privacy">${[['public', 'Công khai'], ['unlisted', 'Ai có link'], ['private', 'Chỉ mình tôi']].map(([k, t]) => `<option value="${k}" ${k === o.privacy ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
@@ -288,18 +356,20 @@ async function nextSlot() {
 function writeAI() {
   const on = picked(); if (!on.length) return L().toast('Chọn trang muốn đăng trước nhé');
   const p = PRODUCTS.find(x => x.id === D.product);
-  if (!D.media.length && !p && !D.note.trim()) return L().toast('Thêm ảnh, video, sản phẩm hoặc ghi vài ý để AI có cái mà viết nhé');
+  const aff = D.options.aff;
+  if (!D.media.length && !p && !aff && !D.note.trim()) return L().toast('Thêm ảnh, video, sản phẩm hoặc ghi vài ý để AI có cái mà viết nhé');
   return guard(async () => {
     setBusy('AI đang xem hình và viết nội dung...');
     const info = { shop: SETTINGS.shopName || 'Lucia Nest', giong_van: D.tone, ghi_chu_cua_shop: D.note, phu_de_video: D.subs.slice(0, 3000), loai_bai: D.media[0] ? (D.media[0].type === 'video' ? 'video' : D.media.length + ' ảnh') : 'chỉ chữ' };
     if (p) info.san_pham = { ten: p.name, gia: p.price, gia_goc: p.compare > p.price ? p.compare : undefined, mau: p.colors, size: p.sizes, thuong_hieu: p.brand, mo_ta: p.desc, thong_so: p.specs };
+    else if (aff) info.san_pham = { ten: aff.name, noi_ban: 'Shopee' };
     let r;
     try { r = await C().fn('ai', { task: 'post', platforms: on, images: await shots(), info }); } catch (e) {
       const m = String(e.message);
       throw new Error(e.status === 404 ? 'Chưa cài hàm "ai" trên Supabase (xem README)' : m.includes('bad_task') ? 'Hàm "ai" trên Supabase là bản cũ. Dán lại bản mới rồi bấm Deploy (xem README)' : m.includes('no_key') ? 'Chưa thêm khoá GEMINI_API_KEY cho hàm "ai"' : /quota|429/i.test(m) ? 'AI đã hết lượt miễn phí lúc này, thử lại sau nhé' : 'AI chưa viết được: ' + m);
     }
     const got = on.filter(x => r.posts && r.posts[x] && r.posts[x].text); if (!got.length) throw new Error('AI chưa trả về nội dung, bấm lại lần nữa nhé');
-    got.forEach(x => { const c = r.posts[x]; D.content[x] = { title: (c.title || '').slice(0, 100), text: signed(x, c.text), tags: tagList(c.tags.join(' ')).slice(0, PL[x].tags || 10) }; });
+    got.forEach(x => { const c = r.posts[x]; D.content[x] = { title: (c.title || '').slice(0, 100), text: withAff(x, signed(x, c.text)), tags: tagList(c.tags.join(' ')).slice(0, PL[x].tags || 10) }; });
     D.hooks = r.hooks || []; if (!D.name) D.name = p ? p.name : got.map(x => D.content[x].title).find(Boolean) || D.content[got[0]].text.slice(0, 60);
     L().toast(`${r.by || 'AI'} đã viết xong ${got.length} bài, bạn đọc lại nhé`);
   });
