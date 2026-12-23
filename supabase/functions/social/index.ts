@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 type Obj = Record<string, any>;
-type Platform = "facebook" | "instagram" | "threads" | "pinterest" | "tiktok" | "youtube";
+type Platform = "facebook" | "instagram" | "threads" | "pinterest" | "tiktok" | "youtube" | "shopee"; // shopee: Shopee không mở API cho người chỉ làm affiliate, bạn tự đăng trong app
 const PLATFORMS: Platform[] = ["facebook", "instagram", "threads", "pinterest", "tiktok", "youtube"];
 const FB = "https://graph.facebook.com/v26.0";
 const IG_LOGIN = "https://graph.instagram.com/v26.0"; // Instagram kết nối riêng; kết nối qua fanpage thì dùng FB
@@ -100,6 +100,7 @@ const at = (sec: unknown) => Number(sec) > 0 ? new Date(Date.now() + Number(sec)
 const inDays = (n: number) => new Date(Date.now() + n * DAY).toISOString();
 
 const SCOPES: Record<Platform, string> = {
+  shopee: "",
   facebook: "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish",
   instagram: "instagram_business_basic,instagram_business_content_publish",
   threads: "threads_basic,threads_content_publish",
@@ -323,7 +324,7 @@ const RUN: Record<Platform, (c: Ctx) => Promise<Step>> = {
     }
     const s = (await postJson(`${TT}/post/publish/status/fetch/`, { publish_id: st.publish }, token)).data || {};
     if (s.status === "FAILED") throw new Stop("TikTok từ chối video: " + (s.fail_reason || "không rõ lý do"));
-    if (s.status === "SEND_TO_USER_INBOX" || s.status === "PUBLISH_COMPLETE") return { done: true, app: s.status !== "PUBLISH_COMPLETE", note: "Video đã vào hộp thư TikTok. Mở app TikTok, vào Hộp thư, dán nội dung rồi bấm Đăng" };
+    if (s.status === "SEND_TO_USER_INBOX" || s.status === "PUBLISH_COMPLETE") return { done: true, app: s.status !== "PUBLISH_COMPLETE", note: "Video đã vào hộp thư TikTok. Mở app TikTok, vào Hộp thư, dán nội dung, gắn giỏ hàng (Thêm liên kết → Sản phẩm) rồi bấm Đăng" };
     return { wait: 20 };
   },
 
@@ -341,6 +342,12 @@ const RUN: Record<Platform, (c: Ctx) => Promise<Step>> = {
     const x = await commit(() => call(loc, { method: "PUT", headers: { "Content-Type": "video/mp4" }, body: b }, 120_000));
     const got = x.status?.privacyStatus;
     return { done: true, url: "https://youtu.be/" + x.id, note: got && got !== privacyStatus ? `YouTube đang để video ở chế độ "${got}". Vào YouTube Studio để đổi` : undefined };
+  },
+
+  // Tới giờ thì chuyển sang "chờ bạn bấm đăng"; video và nội dung lấy ở mục Lịch và bài đã đăng
+  async shopee({ post }) {
+    if (post.media[0]?.type !== "video") throw new Stop("Shopee Video chỉ nhận video");
+    return { done: true, app: true, note: "Tải video về điện thoại, mở app Shopee, vào mục Video để đăng, dán nội dung và gắn sản phẩm" };
   },
 };
 
@@ -361,7 +368,7 @@ async function runTarget(t: Obj, post: Post, bytes: () => Promise<ArrayBuffer>) 
     }
   };
   try {
-    const r = await RUN[p]({ post, acc: await ready(p), st, text, tags, title: String(c.title || post.name || "").trim(), bytes, commit });
+    const r = await RUN[p]({ post, acc: p === "shopee" ? {} as Account : await ready(p), st, text, tags, title: String(c.title || post.name || "").trim(), bytes, commit });
     if ("done" in r) return await finish({ status: r.app ? "can_app" : "xong", url: r.url || null, note: r.note || null, error: null, state: st });
     st.waits = (st.waits || 0) + 1;
     if (st.waits > 60) return await finish({ status: "loi", error: "Trang xử lý video quá lâu. Hãy mở trang kiểm tra rồi thử lại", state: {} });

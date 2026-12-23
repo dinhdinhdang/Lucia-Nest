@@ -60,7 +60,8 @@ const POST_RULES: Record<string, string> = {
   instagram: "Instagram: câu móc trong 100 ký tự đầu, giọng gần gũi, xuống dòng thoáng, dưới 900 ký tự. Đúng 3–5 hashtag (Instagram chỉ cho tối đa 5).",
   threads: "Threads: 1–3 câu như đang trò chuyện, dưới 400 ký tự, kết bằng câu hỏi gợi trả lời. Đúng 1 hashtag là chủ đề ngắn.",
   pinterest: "Pinterest: title dưới 90 ký tự chứa từ khoá người mua hay tìm; mô tả 1–3 câu giàu từ khoá, dưới 350 ký tự. 2–4 hashtag.",
-  tiktok: "TikTok: câu móc rất ngắn, dưới 200 ký tự, có lời mời bình luận hoặc xem giỏ hàng. 3–5 hashtag.",
+  tiktok: "TikTok: câu móc rất ngắn, dưới 200 ký tự, có lời mời bình luận; chỉ mời bấm giỏ hàng khi tiktok_co_gio_hang là true. Không nhắc tới Shopee. 3–5 hashtag.",
+  shopee: "Shopee Video: 1 câu móc nêu lợi ích của sản phẩm kèm lời mời bấm giỏ hàng, text dưới 90 ký tự. Đúng 2–3 hashtag ngắn (text và hashtag cộng lại dưới 140 ký tự).",
   youtube: "YouTube Shorts: title dưới 70 ký tự gây tò mò, đúng nội dung; mô tả 2–3 câu. 3–5 hashtag.",
 };
 const POST_SYS =

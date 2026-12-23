@@ -148,6 +148,10 @@ Cài một lần:
 - Token và mã bí mật nằm trong bảng chỉ máy chủ đọc được.
 - Chỉ đăng video, hình bạn có quyền dùng.
 
+**Shopee Video:** Shopee chỉ mở API đăng video cho shop Yêu thích, shop Mall hoặc công ty phần mềm, nên người chỉ làm affiliate phải tự đăng trong app. Tick **Shopee Video** ở Soạn bài: AI viết nội dung, tới giờ bài hiện ở **Chờ bạn bấm đăng** với nút tải video, chép nội dung, mở sản phẩm cần gắn và đánh dấu đã đăng.
+
+**Giỏ hàng TikTok:** TikTok dùng sản phẩm TikTok Shop, không dùng link Shopee. Ghi link hoặc tên sản phẩm ở tab TikTok; khi video vào Hộp thư, bạn gắn giỏ hàng trong app rồi bấm Đăng. Gắn tự động cần app trên TikTok Shop Partner Center (quyền `creator.video.write`), chưa làm.
+
 **Link Shopee affiliate:** ở Soạn bài, gõ tên sản phẩm rồi bấm **Tìm trên Shopee**. Web mở trang Product Offer của Shopee Affiliate (tên đã chép sẵn), bạn bấm **Get Link** rồi dán link về. Dán link sản phẩm thường cũng được, web đổi thành link affiliate bằng Affiliate ID điền ở **Cài đặt Shopee Affiliate**. Có App ID và mã bí mật Open API thì kết quả hiện ngay trong web.
 
 ## Trước khi bán thật

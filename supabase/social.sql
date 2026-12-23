@@ -27,7 +27,7 @@ create index if not exists social_posts_time on public.social_posts (created_at 
 -- Mỗi trang cần đăng của một bài là một dòng, có trạng thái riêng.
 create table if not exists public.social_targets (
   post_id uuid not null references public.social_posts (id) on delete cascade,
-  platform text not null check (platform in ('facebook', 'instagram', 'threads', 'pinterest', 'tiktok', 'youtube')),
+  platform text not null check (platform in ('facebook', 'instagram', 'threads', 'pinterest', 'tiktok', 'youtube', 'shopee')),
   status text not null default 'cho' check (status in ('cho', 'chay', 'xong', 'can_app', 'loi')),
   state jsonb not null default '{}'::jsonb,     -- bước đang làm dở (mã file tạm trên từng trang)
   url text,
@@ -39,6 +39,9 @@ create table if not exists public.social_targets (
   updated_at timestamptz not null default now(),
   primary key (post_id, platform)
 );
+-- bản cài trước chưa có Shopee trong danh sách trang
+alter table public.social_targets drop constraint if exists social_targets_platform_check;
+alter table public.social_targets add constraint social_targets_platform_check check (platform in ('facebook', 'instagram', 'threads', 'pinterest', 'tiktok', 'youtube', 'shopee'));
 create index if not exists social_targets_due on public.social_targets (next_at) where status in ('cho', 'chay');
 
 -- ---------- Tài khoản và khoá (trình duyệt KHÔNG đọc được, chỉ hàm "social" trên máy chủ) ----------
@@ -108,6 +111,15 @@ begin
     where post_id = p_post and platform = p_platform and status = 'loi';
 end $$;
 
+-- Bạn đã tự bấm đăng trong app (TikTok, Shopee)
+create or replace function public.social_done(p_post uuid, p_platform text) returns void
+language plpgsql security invoker set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'not_admin'; end if;
+  update social_targets set status = 'xong', note = null, updated_at = now()
+    where post_id = p_post and platform = p_platform and status = 'can_app';
+end $$;
+
 -- ---------- Máy chủ nhận việc: giữ chỗ các trang tới giờ đăng của MỘT bài ----------
 create or replace function public.social_claim(p_post uuid default null) returns setof public.social_targets
 language plpgsql security definer set search_path = public as $$
@@ -134,7 +146,7 @@ language sql stable security definer set search_path = public as $$
   where p.status = 'dang' and p.purged_at is null and p.media <> '[]'::jsonb
     and exists (select 1 from social_targets t where t.post_id = p.id)
     and not exists (select 1 from social_targets t where t.post_id = p.id
-      and (t.status in ('cho', 'chay') or t.updated_at > now() - case when t.status = 'loi' then interval '30 days' else interval '7 days' end))
+      and (t.status in ('cho', 'chay') or t.updated_at > now() - case when t.status in ('loi', 'can_app') then interval '30 days' else interval '7 days' end))
   limit 20
 $$;
 
@@ -165,8 +177,8 @@ select cron.schedule('lucia-social', '* * * * *', 'select public.social_tick()')
 
 revoke execute on function public.social_claim(uuid), public.social_purgeable(), public.social_tick() from public, anon, authenticated;
 grant execute on function public.social_claim(uuid), public.social_purgeable() to service_role;
-revoke execute on function public.social_save(jsonb), public.social_retry(uuid, text) from public, anon;
-grant execute on function public.social_save(jsonb), public.social_retry(uuid, text) to authenticated;
+revoke execute on function public.social_save(jsonb), public.social_retry(uuid, text), public.social_done(uuid, text) from public, anon;
+grant execute on function public.social_save(jsonb), public.social_retry(uuid, text), public.social_done(uuid, text) to authenticated;
 
 -- ---------- File ảnh/video chờ đăng: bucket riêng tư 'social' (gói miễn phí tối đa 50 MB mỗi file) ----------
 insert into storage.buckets (id, name, public, file_size_limit) values ('social', 'social', false, 52428800)
