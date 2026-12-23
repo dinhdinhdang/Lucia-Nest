@@ -1,4 +1,4 @@
-// Studio Video (Admin → Studio Video): bỏ giọng Trung, chèn nhạc, che chữ Trung, thêm phụ đề Việt, xuất video.
+// Studio Video (Admin → Video → Studio Video): bỏ giọng Trung, chèn nhạc, che chữ Trung, thêm phụ đề Việt, xuất video.
 // Chạy hoàn toàn trong trình duyệt: video lưu ở IndexedDB của máy đang dùng, không tải lên máy chủ.
 // AI dịch/đọc chữ dùng Supabase Edge Function "ai" (supabase/functions/ai) nếu đã cài; không có thì dùng
 // trình dịch có sẵn của Chrome hoặc dán bản dịch tay. Đọc chữ miễn phí dùng Tesseract.js (tải từ CDN khi cần).

@@ -153,7 +153,8 @@ const picked = () => KEYS.filter(p => D.on && D.on.includes(p));
 
 // ---------- khung chung ----------
 function page(h, title, body) {
-  K.shell('admin-social', 'Đăng bài', `<div class="tabs adm-tabs">${TABS.map(([k, t]) => `<a class="tabl ${k === h ? 'on' : ''}" href="#${k}">${t}${k === 'admin-social-posts' && fails ? ` <span class="bad">(${fails} lỗi)</span>` : ''}</a>`).join('')}</div>${body}`);
+  K.badge['admin-social-posts'] = fails;
+  K.shell(h, title, body);
   const m = L().$('#modal'); m.onclick = e => { if (e.target === m || e.target.closest('[data-mclose]')) m.hidden = true; };
 }
 async function loadAccounts(clock) {
@@ -167,7 +168,7 @@ function paint() {
   const { $, app, toast } = L(), y = scrollY, on = picked(), v = D.media[0] && D.media[0].type === 'video' ? D.media[0] : null;
   if (!on.includes(cur)) cur = on[0] || 'facebook';
   const none = !KEYS.some(p => accs[p].connected);
-  page('admin-social', 'Đăng bài', `
+  page('admin-social', 'Soạn bài', `
   ${none ? '<div class="box note"><b>Chưa kết nối trang nào.</b> Bạn vẫn soạn và lưu nháp được. Để đăng thật, vào <a class="lnk" href="#admin-social-accounts">Kết nối trang</a>.</div>' : ''}
   <div class="adm-2"><div>
     <div class="box"><h3>1. Ảnh hoặc video</h3>
@@ -379,7 +380,7 @@ async function listPage(quiet) {
         ${t.error ? `<span class="bad">${esc(t.error)}</span>` : t.note ? `<span class="muted">${esc(t.note)}</span>` : ''}</li>`).join('')}</ul>`}
       <div class="vrow" style="margin:8px 0 0">${edit ? `<button class="btn ghost sm" data-edit="${p.id}">Sửa</button>` : grp(p) === 1 ? `<button class="btn ghost sm" data-dup="${p.id}">Đăng lại bài này</button>` : ''}<button class="lnk" data-rm="${p.id}">${grp(p) === 0 ? 'Huỷ và xoá' : 'Xoá khỏi danh sách'}</button></div></div></div>`;
   };
-  page('admin-social-posts', 'Đăng bài', posts.length ? ['Sắp đăng và đang đăng', 'Đã đăng', 'Nháp'].map((t, g) => { const l = posts.filter(p => grp(p) === g); if (g === 0) l.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)); return l.length ? `<h3>${t}</h3>${l.map(row).join('')}` : ''; }).join('') + '<p class="muted">File ảnh, video được tự dọn khỏi máy chủ 7 ngày sau khi đăng xong (30 ngày nếu còn trang bị lỗi). Bài trên các trang vẫn giữ nguyên.</p>' : '<p class="muted">Chưa có bài nào. Vào tab Soạn bài để bắt đầu.</p>');
+  page('admin-social-posts', 'Lịch và bài đã đăng', posts.length ? ['Sắp đăng và đang đăng', 'Đã đăng', 'Nháp'].map((t, g) => { const l = posts.filter(p => grp(p) === g); if (g === 0) l.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)); return l.length ? `<h3>${t}</h3>${l.map(row).join('')}` : ''; }).join('') + '<p class="muted">File ảnh, video được tự dọn khỏi máy chủ 7 ngày sau khi đăng xong (30 ngày nếu còn trang bị lỗi). Bài trên các trang vẫn giữ nguyên.</p>' : '<p class="muted">Chưa có bài nào. Vào mục Soạn bài để bắt đầu.</p>');
   scrollTo(0, y);
   let armed = '';
   app.oninput = app.onchange = null;
@@ -419,7 +420,7 @@ const CLOCK = {
 };
 async function accountsPage() {
   const { app, $, toast } = L(), r = await loadAccounts(true); if (!here('admin-social-accounts')) return;
-  page('admin-social-accounts', 'Đăng bài', `
+  page('admin-social-accounts', 'Kết nối trang', `
   ${r.clock && r.clock !== 'ok' ? `<div class="box note"><b class="warn">Cần sửa:</b> ${CLOCK[r.clock]}</div>` : '<p class="muted">Hẹn giờ đang hoạt động.</p>'}
   <div class="sacc">${KEYS.map(p => { const a = accs[p]; return `<div class="box"><h3>${dot(p)}${PL[p].n}</h3>
     ${a.connected ? `<p>${a.avatar ? `<img src="${esc(a.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<b>${esc(a.name)}</b> <span class="pay-b ${a.error ? 'unpaid' : 'paid'}">${a.error ? 'Cần kết nối lại' : 'Đã kết nối'}</span></p>` : p === 'facebook' && a.pages && a.pages.length > 1 ? '<p class="warn">Còn 1 bước: chọn fanpage bên dưới</p>' : '<p class="muted">Chưa kết nối</p>'}
@@ -474,10 +475,10 @@ async function finishBack() {
 // ---------- điều hướng ----------
 window.renderSocial = async (h, kit) => {
   K = kit; clearTimeout(pollT);
-  const { app } = L(), box = m => K.shell('admin-social', 'Đăng bài', `<div class="box note">${m}</div>`);
+  const { app } = L(), title = (TABS.find(t => t[0] === h) || TABS[0])[1], box = m => K.shell(h, title, `<div class="box note">${m}</div>`);
   if (!C().on || !C().api) return box('<b>Cần nối Supabase trước.</b> Đăng bài cần máy chủ để giữ kết nối và hẹn giờ. Điền <code>config.js</code> theo README rồi mở lại trang này.');
   app.oninput = app.onchange = app.onclick = null;
-  app.innerHTML = '<div class="wrap" style="padding:80px 16px;text-align:center"><p class="muted">Đang tải...</p></div>';
+  K.shell(h, title, '<p class="muted">Đang tải...</p>');
   try {
     if (back) await finishBack();
     if (h !== 'admin-social-posts') await C().api('/rest/v1/social_targets?select=post_id&status=eq.loi').then(r => { fails = (r || []).length; }).catch(console.warn);

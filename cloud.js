@@ -228,6 +228,13 @@
     location.hash = 'home'; location.reload();
   }
 
+  // Nút đăng xuất ở menu trái; khung quản trị gọi lại mỗi lần vẽ
+  Cloud.side = () => {
+    const side = document.querySelector('.adm-side');
+    if (side && !side.querySelector('#cloudOut')) side.insertAdjacentHTML('beforeend', `<span class="muted" id="cloudBadge" style="font-size:12px"></span><button class="btn ghost" id="cloudOut" style="min-height:36px">Đăng xuất</button><span class="muted" style="font-size:12px">${LN.esc(Cloud.admin)}</span>`);
+    const out = document.getElementById('cloudOut'); if (out) out.onclick = logout;
+  };
+
   // Bọc trang quản trị: phải đăng nhập, tải dữ liệu gốc từ máy chủ trước khi hiển thị
   const renderAdmin = window.renderAdmin;
   window.renderAdmin = h => {
@@ -238,8 +245,5 @@
       return;
     }
     renderAdmin(h);
-    const side = document.querySelector('.adm-side');
-    if (side && !side.querySelector('#cloudOut')) side.insertAdjacentHTML('beforeend', `<span class="muted" id="cloudBadge" style="font-size:12px"></span><button class="btn ghost" id="cloudOut" style="min-height:36px">Đăng xuất</button><span class="muted" style="font-size:12px">${LN.esc(Cloud.admin)}</span>`);
-    const out = document.getElementById('cloudOut'); if (out) out.onclick = logout;
   };
 })();
