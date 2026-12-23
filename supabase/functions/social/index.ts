@@ -364,9 +364,10 @@ async function runTarget(t: Obj, post: Post, bytes: () => Promise<ArrayBuffer>) 
     return await finish({ status: "loi", error: String((e as Error).message || e).slice(0, 500), state: {}, note: null });
   }
 }
-// Làm việc tối đa ~100 giây (gói miễn phí cho 150 giây), phần còn lại đồng hồ gọi lại ở phút sau
+// Chỉ nhận việc mới trong 60 giây đầu: gói miễn phí tắt hàm sau 150 giây, phải chừa đủ giờ cho một lần tải video đang dở.
+// Phần còn lại đồng hồ gọi lại ở phút sau.
 async function work(postId: string | null) {
-  const end = Date.now() + 100_000;
+  const end = Date.now() + 60_000;
   while (Date.now() < end) {
     const list = await rpc("social_claim", { p_post: postId });
     if (!list?.length) {

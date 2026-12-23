@@ -17,11 +17,14 @@ const MB = 1048576, MAX_FILE = 49 * MB;
 const BUNNY = window.LUCIA_BUNNY || 'https://cdn.jsdelivr.net/npm/mediabunny@1.66.8/dist/bundles/mediabunny.min.mjs';
 const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '');
 
-let K = null, accs = null, boards = null, busy = '', cur = 'facebook', pollT = null;
-const blank = () => ({ id: null, name: '', media: [], on: null, content: {}, options: { privacy: 'public', board: '', link: '' }, product: '', note: '', tone: TONES[0], subs: '', hooks: [], by: '', at: '' });
+let K = null, accs = null, fails = 0, boards = null, busy = '', cur = 'facebook', pollT = null;
+const blank = () => ({ id: null, name: '', media: [], on: null, content: {}, options: { privacy: 'public', board: '', link: '' }, product: '', note: '', tone: TONES[0], subs: '', hooks: [], by: '', at: '', saved: [] });
 let D = blank();
 
 // ---------- tiện ích ----------
+const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('lucia_social_' + k); localStorage.setItem('lucia_social_' + k, v); } catch (e) { return null; } };
+const slots = () => { const a = [...new Set((pref('slots') || '11:30, 19:30, 21:00').match(/\b([01]?\d|2[0-3]):[0-5]\d\b/g) || [])].map(x => x.padStart(5, '0')).sort(); return a.length ? a : ['19:30']; };
+const defaultOn = () => { if (!D.on) D.on = KEYS.filter(p => accs[p].connected); if (!D.on.length && !D.id) D.on = ['facebook', 'instagram']; };
 const esc = s => L().esc(s);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const here = h => location.hash === '#' + h;
@@ -125,6 +128,7 @@ window.socialFromVideo = async id => {
   if (D.id) D = blank();
   if (location.hash !== '#admin-social') location.hash = 'admin-social';
   await guard(async () => { D.subs = p.subs; D.name = p.name; await addVideo(f, p.name); });
+  await autoWrite();
 };
 
 // ---------- kiểm tra trước khi đăng ----------
@@ -149,7 +153,7 @@ const picked = () => KEYS.filter(p => D.on && D.on.includes(p));
 
 // ---------- khung chung ----------
 function page(h, title, body) {
-  K.shell('admin-social', 'Đăng bài', `<div class="tabs adm-tabs">${TABS.map(([k, t]) => `<a class="tabl ${k === h ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}</div>${body}`);
+  K.shell('admin-social', 'Đăng bài', `<div class="tabs adm-tabs">${TABS.map(([k, t]) => `<a class="tabl ${k === h ? 'on' : ''}" href="#${k}">${t}${k === 'admin-social-posts' && fails ? ` <span class="bad">(${fails} lỗi)</span>` : ''}</a>`).join('')}</div>${body}`);
   const m = L().$('#modal'); m.onclick = e => { if (e.target === m || e.target.closest('[data-mclose]')) m.hidden = true; };
 }
 async function loadAccounts(clock) {
@@ -179,7 +183,8 @@ function paint() {
     <div class="box"><h3>2. Nhờ AI viết nội dung</h3><div class="fg">
       <label class="fl">Sản phẩm<select data-d="product"><option value="">Không gắn sản phẩm</option>${PRODUCTS.map(p => `<option value="${esc(p.id)}" ${p.id === D.product ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label class="fl">Giọng văn<select data-d="tone">${TONES.map(t => `<option ${t === D.tone ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label class="fl" style="grid-column:1/-1">Ý bạn muốn nói (không bắt buộc)<textarea data-d="note" rows="2" placeholder="vd: mẫu mới về 3 màu, giảm 10% đến chủ nhật">${esc(D.note)}</textarea></label></div>
+      <label class="fl" style="grid-column:1/-1">Ý bạn muốn nói (không bắt buộc)<textarea data-d="note" rows="2" placeholder="vd: mẫu mới về 3 màu, giảm 10% đến chủ nhật">${esc(D.note)}</textarea></label>
+      <label class="fl" style="grid-column:1/-1">Chữ ký cuối bài (nhớ cho lần sau, trừ Threads và Pinterest)<textarea data-pref="sign" rows="2" placeholder="vd: Nhắn tin cho shop hoặc gọi 09xx xxx xxx">${esc(pref('sign') || '')}</textarea></label></div>
       <button class="btn" data-a="ai" style="margin-top:12px" ${busy ? 'disabled' : ''}>${Object.values(D.content).some(c => c.text) ? 'Viết lại nội dung + hashtag' : 'Gợi ý nội dung + hashtag'}</button>
       <p class="muted">AI xem hình, phụ đề và thông tin sản phẩm rồi viết riêng cho từng trang đã chọn. Hashtag do AI chọn theo hiểu biết chung, không phải số liệu trend theo ngày. Bạn đọc lại trước khi đăng nhé.</p>
       ${D.hooks.length ? `<h4>Câu mở đầu khác (bấm để thay vào ${PL[cur].n})</h4><div class="shook">${D.hooks.map((h, i) => `<button data-hook="${i}">${esc(h)}</button>`).join('')}</div>` : ''}</div>
@@ -188,6 +193,7 @@ function paint() {
       ${on.length ? `<div class="tabs adm-tabs" style="margin:16px 0 10px">${on.map(p => `<button data-cur="${p}" class="${p === cur ? 'on' : ''}">${PL[p].n}</button>`).join('')}</div>${editor(cur)}` : '<p class="muted">Chọn ít nhất một trang.</p>'}</div>
     <div class="box"><h3>4. Đăng</h3><div id="sCheck">${check()}</div>
       <label class="fl">Hẹn giờ (bỏ trống để đăng ngay)<input type="datetime-local" data-d="at" value="${esc(D.at)}" min="${localInput(Date.now())}"></label>
+      <div class="vrow" style="margin:8px 0 0"><button class="btn ghost sm" data-a="slot">Xếp vào khung giờ trống</button><label class="fl" style="flex:1">Khung giờ của shop<input data-pref="slots" value="${esc(slots().join(', '))}" placeholder="11:30, 19:30, 21:00"></label></div>
       <div class="vrow" style="margin:12px 0 0"><button class="btn" data-a="go" id="sGo" ${busy ? 'disabled' : ''}>${D.at ? 'Hẹn giờ đăng' : 'Đăng ngay'}</button>
       <button class="btn ghost sm" data-a="draft" ${busy ? 'disabled' : ''}>Lưu nháp</button>${D.id || D.media.length ? '<button class="lnk" data-a="new">Soạn bài mới</button>' : ''}</div></div>
   </div></div>`);
@@ -196,6 +202,7 @@ function paint() {
   app.oninput = e => {
     if (!here('admin-social')) return; const t = e.target, d = t.dataset;
     if (d.d) D[d.d] = t.value;
+    if (d.pref) pref(d.pref, t.value);
     if (d.o) D.options[d.o] = t.value;
     if (d.c) { cont(cur)[d.c] = d.c === 'tags' ? tagList(t.value) : t.value; const n = $('#sCount'); if (n) n.textContent = count(cur); }
     if (d.d === 'at') $('#sGo').textContent = D.at ? 'Hẹn giờ đăng' : 'Đăng ngay';
@@ -215,6 +222,7 @@ function paint() {
     if (d.left) { const i = +d.left; [D.media[i - 1], D.media[i]] = [D.media[i], D.media[i - 1]]; paint(); }
     if (d.pad) guard(async () => { const m = D.media[+d.pad]; D.media[+d.pad] = await addImage(m.file, m.w / m.h < 0.8 ? 0.8 : 1.91); });
     if (d.a === 'studio') pickStudio(); if (d.a === 'prod') pickProduct(); if (d.a === 'ai') writeAI();
+    if (d.a === 'slot') guard(async () => { D.at = localInput(await nextSlot()); });
     if (d.a === 'draft') submit(true); if (d.a === 'go') confirmGo(); if (d.a === 'new') { D = blank(); start(); }
   };
 }
@@ -244,7 +252,7 @@ async function loadBoards() {
 async function pickStudio() {
   const list = window.videoExports ? await window.videoExports() : [];
   K.modal(`<h2>Video đã xuất từ Studio Video</h2>${list.length ? `<div class="spick">${list.map(p => `<button data-vid="${p.id}"><img src="${p.thumb}" alt=""><b>${esc(p.name)}</b><span class="muted">${fmtD(p.dur)} · ${when(p.at)}</span></button>`).join('')}</div>` : '<p>Chưa có video nào được xuất trên trình duyệt này. Vào <a class="lnk" href="#admin-video">Studio Video</a>, mở video, sang tab Xuất video rồi bấm Xuất.</p>'}`);
-  L().$('#modal').querySelectorAll('[data-vid]').forEach(b => { b.onclick = () => { L().$('#modal').hidden = true; const p = list.find(x => x.id === b.dataset.vid); guard(async () => { const f = await window.videoExportFile(p.id); if (!f) throw new Error('Không tìm thấy video đã xuất'); D.subs = p.subs; await addVideo(f, p.name); }); }; });
+  L().$('#modal').querySelectorAll('[data-vid]').forEach(b => { b.onclick = () => { L().$('#modal').hidden = true; const p = list.find(x => x.id === b.dataset.vid); guard(async () => { const f = await window.videoExportFile(p.id); if (!f) throw new Error('Không tìm thấy video đã xuất'); D.subs = p.subs; await addVideo(f, p.name); }).then(autoWrite); }; });
 }
 function pickProduct() {
   const pics = PRODUCTS.flatMap(p => [...new Set([p.img, ...Object.values(p.imgs || {}), ...(p.gallery || [])].filter(Boolean))].map(src => ({ p, src })));
@@ -255,6 +263,26 @@ async function shots() { // vài hình nhỏ cho AI xem
   const b64 = c => c.toDataURL('image/jpeg', 0.75).split(',')[1], m = D.media[0]; if (!m) return [];
   if (m.type === 'video') { const v = await openVideo(m.file), out = []; for (const k of [0.1, 0.45, 0.8]) out.push(b64(await frameAt(v, m.dur * k, 512))); closeVideo(v); return out; }
   return Promise.all(D.media.slice(0, 4).map(async x => { const i = await loadImg(x.url); return b64(canvas(i, x.w, x.h, 512)); }));
+}
+// Vừa lấy video từ Studio mà chưa có chữ nào thì AI viết luôn, đỡ một lần bấm
+async function autoWrite() {
+  if (busy || !D.media.length || Object.values(D.content).some(c => c.text)) return;
+  try { if (!accs) await loadAccounts(); defaultOn(); await writeAI(); } catch (e) { console.warn(e); }
+}
+// Chữ ký của shop (hotline, link...) thêm vào cuối bài AI viết. Threads và Pinterest ngắn nên bỏ qua.
+function signed(p, text) {
+  const s = (pref('sign') || '').trim();
+  return !s || p === 'threads' || p === 'pinterest' || text.includes(s) ? text : text.trim() + '\n\n' + s;
+}
+// Khung giờ gần nhất của shop mà chưa có bài nào hẹn trong vòng 30 phút
+async function nextSlot() {
+  const rows = await C().api('/rest/v1/social_posts?select=id,scheduled_at&status=eq.dang&scheduled_at=gte.' + encodeURIComponent(new Date(Date.now() - 1800000).toISOString())) || [];
+  const taken = rows.filter(r => r.id !== D.id).map(r => new Date(r.scheduled_at).getTime());
+  for (let d = 0; d < 60; d++) for (const s of slots()) {
+    const x = new Date(), [h, m] = s.split(':').map(Number); x.setDate(x.getDate() + d); x.setHours(h, m, 0, 0);
+    const t = x.getTime(); if (t > Date.now() + 600000 && !taken.some(y => Math.abs(y - t) < 1800000)) return t;
+  }
+  throw new Error('60 ngày tới đã kín các khung giờ, hãy tự chọn giờ');
 }
 function writeAI() {
   const on = picked(); if (!on.length) return L().toast('Chọn trang muốn đăng trước nhé');
@@ -270,23 +298,30 @@ function writeAI() {
       throw new Error(e.status === 404 ? 'Chưa cài hàm "ai" trên Supabase (xem README)' : m.includes('bad_task') ? 'Hàm "ai" trên Supabase là bản cũ. Dán lại bản mới rồi bấm Deploy (xem README)' : m.includes('no_key') ? 'Chưa thêm khoá GEMINI_API_KEY cho hàm "ai"' : /quota|429/i.test(m) ? 'AI đã hết lượt miễn phí lúc này, thử lại sau nhé' : 'AI chưa viết được: ' + m);
     }
     const got = on.filter(x => r.posts && r.posts[x] && r.posts[x].text); if (!got.length) throw new Error('AI chưa trả về nội dung, bấm lại lần nữa nhé');
-    got.forEach(x => { const c = r.posts[x]; D.content[x] = { title: (c.title || '').slice(0, 100), text: c.text, tags: tagList(c.tags.join(' ')).slice(0, PL[x].tags || 10) }; });
+    got.forEach(x => { const c = r.posts[x]; D.content[x] = { title: (c.title || '').slice(0, 100), text: signed(x, c.text), tags: tagList(c.tags.join(' ')).slice(0, PL[x].tags || 10) }; });
     D.hooks = r.hooks || []; if (!D.name) D.name = p ? p.name : got.map(x => D.content[x].title).find(Boolean) || D.content[got[0]].text.slice(0, 60);
     L().toast(`${r.by || 'AI'} đã viết xong ${got.length} bài, bạn đọc lại nhé`);
   });
 }
-function confirmGo() {
+async function confirmGo() {
   const on = picked(); if (!on.length) return L().toast('Chọn ít nhất một trang');
   const bad = on.filter(p => issues(p).bad.length); if (bad.length) return L().toast(PL[bad[0]].n + ': ' + issues(bad[0]).bad[0]);
   const t = D.at ? new Date(D.at).getTime() : 0; if (D.at && !(t > Date.now() + 30000)) return L().toast('Giờ hẹn phải sau lúc này ít nhất 1 phút');
+  let clock = 'ok'; if (D.at) await guard(async () => { setBusy('Đang kiểm tra đồng hồ hẹn giờ...'); clock = (await loadAccounts(true)).clock || 'ok'; });
+  if (!here('admin-social')) return;
   const m = L().$('#modal');
   K.modal(`<h2>${D.at ? 'Hẹn đăng lúc ' + when(t) : 'Đăng ngay?'}</h2><ul class="schk">${on.map(p => `<li>${dot(p)}<b>${PL[p].n}</b> <span class="muted">${esc(accs[p].name)}${p === 'tiktok' ? ' · gửi vào Hộp thư app' : p === 'youtube' && D.options.privacy !== 'public' ? ' · không công khai' : ''}</span></li>`).join('')}</ul>
-  <button class="btn" id="sYes">${D.at ? 'Xác nhận hẹn giờ' : 'Đăng ' + on.length + ' trang'}</button>`);
+  ${clock !== 'ok' ? `<p class="bad">${CLOCK[clock]}</p>` : ''}<button class="btn" id="sYes">${D.at ? 'Xác nhận hẹn giờ' : 'Đăng ' + on.length + ' trang'}</button>`);
   L().$('#sYes').onclick = () => { m.hidden = true; submit(false); };
 }
 async function upload(blob, path, type) {
   const r = await C().raw('/storage/v1/object/social/' + path, { method: 'POST', headers: { 'Content-Type': type, 'x-upsert': 'true' }, body: blob });
   if (!r.ok) { const t = await r.text(); throw new Error(/exceeded|too large/i.test(t) ? 'File lớn hơn 50 MB' : 'Không tải được file lên máy chủ: ' + t.slice(0, 150)); }
+}
+// Xoá file không còn dùng trên máy chủ; lỗi thì bỏ qua, không chặn việc đăng
+async function removeFiles(prefixes) {
+  if (!prefixes.length) return;
+  try { await C().raw('/storage/v1/object/social', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes }) }); } catch (e) { console.warn(e); }
 }
 function submit(draft) {
   return guard(async () => {
@@ -304,24 +339,27 @@ function submit(draft) {
     const p = { id, draft, name: D.name || (on[0] && cont(on[0]).text.slice(0, 60)) || 'Bài chưa đặt tên', content, media, platforms: on, thumb: D.media[0] ? D.media[0].thumb : null, options: { ...D.options, product: D.product, note: D.note, tone: D.tone, subs: D.subs.slice(0, 3000) } };
     if (!draft) p.scheduled_at = D.at ? new Date(D.at).toISOString() : new Date().toISOString();
     setBusy('Đang lưu...'); await C().rpc('social_save', { p }); D.id = id;
+    const now = media.flatMap(m => [m.path, m.cover]).filter(Boolean); await removeFiles(D.saved.filter(x => !now.includes(x))); D.saved = now;
     if (draft) return L().toast('Đã lưu nháp');
     if (!D.at) await fn({ task: 'run', post_id: id }).catch(e => { console.warn(e); L().toast('Đã lưu bài. Máy chủ sẽ đăng trong khoảng 1 phút'); });
     else L().toast('Đã hẹn giờ. Bạn tắt máy cũng được, máy chủ sẽ tự đăng');
     D = blank(); location.hash = 'admin-social-posts';
   });
 }
-async function openPost(p) { // mở lại bài nháp hoặc bài đang hẹn
+async function openPost(p, copy) { // mở lại bài nháp hoặc bài đang hẹn; copy = soạn bài mới từ bài cũ
   D = { ...blank(), id: p.id, name: p.name, on: p.platforms.slice(), content: JSON.parse(JSON.stringify(p.content)), at: p.status === 'dang' && p.scheduled_at ? localInput(p.scheduled_at) : '' };
   const { product = '', note = '', tone = TONES[0], subs = '', ...o } = p.options || {}; Object.assign(D, { product, note, tone, subs }); D.options = { ...blank().options, ...o };
-  for (const m of p.media) {
-    const r = await C().raw('/storage/v1/object/authenticated/social/' + m.path); if (!r.ok) throw new Error('Không mở lại được file của bài này');
-    const file = await r.blob(); D.media.push({ ...m, coverPath: m.cover, cover: null, file, url: URL.createObjectURL(file) });
+  if (copy) { D.id = null; D.at = ''; } else D.saved = p.media.flatMap(m => [m.path, m.cover]).filter(Boolean);
+  const get = async path => { const r = await C().raw('/storage/v1/object/authenticated/social/' + path); if (!r.ok) throw new Error('Không mở lại được file của bài này'); return r.blob(); };
+  for (const m of p.purged_at ? [] : p.media) {
+    const file = await get(m.path), own = copy ? { path: null, cover: m.cover ? await get(m.cover) : null } : { coverPath: m.cover, cover: null };
+    D.media.push({ ...m, ...own, file, url: URL.createObjectURL(file) });
   }
+  if (copy && p.purged_at) L().toast('File cũ đã được dọn, bạn thêm lại ảnh hoặc video nhé');
   location.hash = 'admin-social';
 }
 function start() {
-  if (!D.on) D.on = KEYS.filter(p => accs[p].connected); if (!D.on.length && !D.id) D.on = ['facebook', 'instagram'];
-  paint(); if (D.on.includes('pinterest')) loadBoards();
+  defaultOn(); paint(); if (D.on.includes('pinterest')) loadBoards();
 }
 
 // ---------- Lịch và bài đã đăng ----------
@@ -329,6 +367,7 @@ let posts = [];
 async function listPage(quiet) {
   const { app, toast } = L();
   posts = await C().api('/rest/v1/social_posts?select=*,social_targets(*)&order=created_at.desc&limit=60') || [];
+  fails = posts.reduce((n, p) => n + p.social_targets.filter(t => t.status === 'loi').length, 0);
   if (!here('admin-social-posts') || (quiet && !L().$('#modal').hidden)) return;
   const y = scrollY;
   const grp = p => p.status === 'nhap' ? 2 : p.social_targets.some(t => t.status === 'cho' || t.status === 'chay') ? 0 : 1;
@@ -336,25 +375,26 @@ async function listPage(quiet) {
     const ts = p.social_targets.slice().sort((a, b) => KEYS.indexOf(a.platform) - KEYS.indexOf(b.platform)), edit = p.status === 'nhap' || (ts.every(t => t.status === 'cho' && !t.locked_until) && new Date(p.scheduled_at) > new Date());
     return `<div class="box spost"><div class="sth">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : 'Aa'}</div><div><b>${esc(p.name)}</b><br><span class="muted">${p.status === 'nhap' ? 'Nháp · ' + when(p.updated_at) : when(p.scheduled_at)}</span>
       ${p.status === 'nhap' ? '' : `<ul class="schk">${ts.map(t => `<li>${dot(t.platform)}<b>${PL[t.platform].n}</b> <span class="pay-b ${ST[t.status][1]}">${ST[t.status][0]}</span>
-        ${t.url ? `<a class="lnk" href="${esc(/^https:\/\//.test(t.url) ? t.url : '#')}" target="_blank" rel="noopener">Xem bài ↗</a>` : ''}${t.status === 'can_app' ? `<button class="lnk" data-copy="${p.id}">Chép nội dung</button>` : ''}${t.status === 'loi' ? `<button class="lnk" data-retry="${p.id}|${t.platform}">Thử lại</button>` : ''}
+        ${t.url ? `<a class="lnk" href="${esc(/^https:\/\//.test(t.url) ? t.url : '#')}" target="_blank" rel="noopener">Xem bài ↗</a>` : ''}${t.status === 'can_app' ? `<button class="lnk" data-copy="${p.id}">Chép nội dung</button>` : ''}${t.status === 'loi' && !p.purged_at ? `<button class="lnk" data-retry="${p.id}|${t.platform}">Thử lại</button>` : ''}
         ${t.error ? `<span class="bad">${esc(t.error)}</span>` : t.note ? `<span class="muted">${esc(t.note)}</span>` : ''}</li>`).join('')}</ul>`}
-      <div class="vrow" style="margin:8px 0 0">${edit ? `<button class="btn ghost sm" data-edit="${p.id}">Sửa</button>` : ''}<button class="lnk" data-rm="${p.id}">${grp(p) === 0 ? 'Huỷ và xoá' : 'Xoá khỏi danh sách'}</button></div></div></div>`;
+      <div class="vrow" style="margin:8px 0 0">${edit ? `<button class="btn ghost sm" data-edit="${p.id}">Sửa</button>` : grp(p) === 1 ? `<button class="btn ghost sm" data-dup="${p.id}">Đăng lại bài này</button>` : ''}<button class="lnk" data-rm="${p.id}">${grp(p) === 0 ? 'Huỷ và xoá' : 'Xoá khỏi danh sách'}</button></div></div></div>`;
   };
-  page('admin-social-posts', 'Đăng bài', posts.length ? ['Sắp đăng và đang đăng', 'Đã đăng', 'Nháp'].map((t, g) => { const l = posts.filter(p => grp(p) === g); if (g === 0) l.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)); return l.length ? `<h3>${t}</h3>${l.map(row).join('')}` : ''; }).join('') + '<p class="muted">File ảnh, video được tự dọn khỏi máy chủ 7 ngày sau khi đăng xong. Bài trên các trang vẫn giữ nguyên.</p>' : '<p class="muted">Chưa có bài nào. Vào tab Soạn bài để bắt đầu.</p>');
+  page('admin-social-posts', 'Đăng bài', posts.length ? ['Sắp đăng và đang đăng', 'Đã đăng', 'Nháp'].map((t, g) => { const l = posts.filter(p => grp(p) === g); if (g === 0) l.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)); return l.length ? `<h3>${t}</h3>${l.map(row).join('')}` : ''; }).join('') + '<p class="muted">File ảnh, video được tự dọn khỏi máy chủ 7 ngày sau khi đăng xong (30 ngày nếu còn trang bị lỗi). Bài trên các trang vẫn giữ nguyên.</p>' : '<p class="muted">Chưa có bài nào. Vào tab Soạn bài để bắt đầu.</p>');
   scrollTo(0, y);
   let armed = '';
   app.oninput = app.onchange = null;
   app.onclick = async e => {
-    const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = posts.find(x => x.id === (d.edit || d.rm || d.copy));
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = posts.find(x => x.id === (d.edit || d.dup || d.rm || d.copy));
     try {
       if (d.edit) { b.disabled = true; b.textContent = 'Đang mở...'; await openPost(p); }
+      if (d.dup) { b.disabled = true; b.textContent = 'Đang mở...'; await openPost(p, true); }
       if (d.copy) { await navigator.clipboard.writeText(full('tiktok', p.content.tiktok || { text: '' })); toast('Đã chép nội dung và hashtag'); }
       if (d.retry) { const [id, pl] = d.retry.split('|'); b.disabled = true; await C().rpc('social_retry', { p_post: id, p_platform: pl }); await fn({ task: 'run', post_id: id }).catch(console.warn); await listPage(); }
       if (d.rm) {
         if (armed !== d.rm) { armed = d.rm; b.textContent = 'Bấm lần nữa để xoá (bài đã lên trang vẫn còn)'; clearTimeout(pollT); return; }
         await C().api('/rest/v1/social_posts?id=eq.' + p.id, { method: 'DELETE' });
         const prefixes = p.purged_at ? [] : p.media.flatMap(m => [m.path, m.cover]).filter(Boolean);
-        if (prefixes.length) await C().raw('/storage/v1/object/social', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes }) });
+        await removeFiles(prefixes);
         if (D.id === p.id) D = blank(); toast('Đã xoá'); await listPage();
       }
     } catch (err) { console.warn(err); toast(nice(err)); b.disabled = false; }
@@ -440,6 +480,7 @@ window.renderSocial = async (h, kit) => {
   app.innerHTML = '<div class="wrap" style="padding:80px 16px;text-align:center"><p class="muted">Đang tải...</p></div>';
   try {
     if (back) await finishBack();
+    if (h !== 'admin-social-posts') await C().api('/rest/v1/social_targets?select=post_id&status=eq.loi').then(r => { fails = (r || []).length; }).catch(console.warn);
     if (h === 'admin-social-accounts') await accountsPage();
     else if (h === 'admin-social-posts') await listPage();
     else { if (!accs || !D.media.length) await loadAccounts(); if (here('admin-social')) start(); }
