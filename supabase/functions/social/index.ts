@@ -436,7 +436,7 @@ async function shopeeSearch(q: string) {
     const e = j.errors[0], code = Number(e.extensions?.code);
     throw new Stop(code === 10020 ? "Shopee báo sai App ID hoặc mã bí mật" : code === 10035 ? "Tài khoản này chưa được Shopee mở Open API" : code === 10030 ? "Tìm nhiều quá, chờ một lát rồi thử lại" : "Shopee: " + String(e.extensions?.message || e.message).slice(0, 200));
   }
-  return (j.data?.productOfferV2?.nodes || []).filter((x: Obj) => /^https:\/\/([a-z-]+\.)*(shopee\.vn|shp\.ee)\//.test(x.offerLink || "")).map((x: Obj) => ({ name: String(x.productName || ""), img: x.imageUrl || "", price: Number(x.priceMin) || 0, sales: Number(x.sales) || 0, rate: Number(x.commissionRate) || 0, link: x.offerLink }));
+  return (j.data?.productOfferV2?.nodes || []).filter((x: Obj) => /^https:\/\/([a-z-]+\.)*(shopee\.vn|shp\.ee|shope\.ee)\//.test(x.offerLink || "")).map((x: Obj) => ({ name: String(x.productName || ""), img: x.imageUrl || "", price: Number(x.priceMin) || 0, sales: Number(x.sales) || 0, rate: Number(x.commissionRate) || 0, link: x.offerLink }));
 }
 // Đồng hồ có chạy và có gọi vào được không
 async function clockState(fnUrl: string): Promise<string> {

@@ -133,8 +133,8 @@ window.socialFromVideo = async id => {
 };
 
 // ---------- link Shopee affiliate ----------
-// Có App ID + mã bí mật Open API thì tìm ngay trong web; chưa có thì mở Shopee cho bạn tìm rồi dán link sản phẩm về,
-// web tự đổi thành link affiliate bằng Affiliate ID.
+// Có App ID + mã bí mật Open API thì tìm ngay trong web; chưa có thì mở trang Shopee Affiliate
+// cho bạn tìm, bấm Get Link rồi dán về. Dán link sản phẩm thường thì web tự đổi thành link affiliate bằng Affiliate ID.
 const AFF_IN = ['facebook', 'threads', 'youtube']; // trang ghi link thẳng vào nội dung; Pinterest dùng ô link riêng, Instagram và TikTok không bấm được link
 const affLine = a => 'Mua trên Shopee (link tiếp thị liên kết): ' + a.url;
 const noAff = (t, a) => a ? String(t || '').split('\n').filter(l => !l.includes(a.url)).join('\n').trimEnd() : String(t || '');
@@ -147,10 +147,10 @@ function setAff(a) {
 function readShopee(raw) { // nhận link trên thanh địa chỉ, hoặc link affiliate tạo sẵn bên Shopee
   const m = String(raw).match(/https?:\/\/\S+/), bad = m => { throw new Error(m); };
   let u; try { u = new URL(m ? m[0] : 'https://' + String(raw).trim()); } catch (e) { bad('Dán link sản phẩm Shopee vào nhé'); }
-  if (u.hostname === 's.shopee.vn') return { url: 'https://s.shopee.vn' + u.pathname + u.search, name: SQ.q.trim() || 'Sản phẩm Shopee' };
+  if (u.hostname === 's.shopee.vn' || u.hostname === 'shope.ee') return { url: 'https://' + u.hostname + u.pathname + u.search, name: SQ.q.trim() || 'Sản phẩm Shopee' };
   if (/(^|\.)shp\.ee$/.test(u.hostname)) bad('Link chia sẻ này không đổi được. Mở nó ra rồi chép link trên thanh địa chỉ nhé');
   if (!/^(www\.)?shopee\.vn$/.test(u.hostname)) bad('Đây không phải link Shopee Việt Nam');
-  const id = u.pathname.match(/-i\.(\d+)\.(\d+)/) || u.pathname.match(/\/product\/(\d+)\/(\d+)/); if (!id) bad('Link này không phải trang của một sản phẩm. Mở sản phẩm ra rồi chép link nhé');
+  const id = u.pathname.match(/-i\.(\d+)\.(\d+)/) || u.pathname.match(/^\/[\w-]+\/(\d+)\/(\d+)\/?$/); if (!id) bad('Link này không phải trang của một sản phẩm. Mở sản phẩm ra rồi chép link nhé');
   let name = ''; if (/-i\.\d/.test(u.pathname)) try { name = decodeURIComponent(u.pathname.slice(1)).replace(/-i\.\d.*$/, '').replace(/-+/g, ' ').trim(); } catch (e) { /* tên lạ thì dùng chữ đã tìm */ }
   return { page: `https://shopee.vn/product/${id[1]}/${id[2]}`, name: name || SQ.q.trim() || 'Sản phẩm Shopee' };
 }
@@ -161,16 +161,19 @@ function pasteShopee(raw) {
 }
 function findShopee(q) {
   SQ.q = q.trim(); if (!SQ.q) return L().toast('Gõ tên sản phẩm trước nhé');
-  if (!shop.has_secret) return void window.open('https://shopee.vn/search?keyword=' + encodeURIComponent(SQ.q), '_blank', 'noopener');
+  if (!shop.has_secret) { // trang Shopee Affiliate không nhận tên qua đường dẫn nên chép sẵn để bạn dán
+    navigator.clipboard.writeText(SQ.q).then(() => L().toast('Đã chép tên sản phẩm, dán vào ô tìm bên Shopee')).catch(console.warn);
+    return void window.open('https://affiliate.shopee.vn/offer/product_offer', '_blank', 'noopener');
+  }
   return guard(async () => { setBusy('Đang tìm trên Shopee...'); SQ.list = (await fn({ task: 'shopee_search', q: SQ.q })).items; if (!SQ.list.length) L().toast('Shopee không có sản phẩm affiliate nào khớp, thử tên khác nhé'); });
 }
 function shopSetup(next) {
   const { $, toast } = L();
-  K.modal(`<h2>Cài đặt Shopee Affiliate</h2><p>Chỉ cần Affiliate ID là gắn được link. Đây là dãy số của bạn trên <a class="lnk" href="https://affiliate.shopee.vn" target="_blank" rel="noopener">affiliate.shopee.vn ↗</a>. Không thấy thì tạo thử một link bên đó rồi mở ra: số nằm sau chữ <code>an_</code> trên thanh địa chỉ.</p>
+  K.modal(`<h2>Cài đặt Shopee Affiliate</h2><p>Affiliate ID giúp web đổi link sản phẩm thường thành link affiliate của bạn. Mở <a class="lnk" href="https://affiliate.shopee.vn/account_setting" target="_blank" rel="noopener">Account Setting trên Shopee Affiliate ↗</a> rồi chép dãy số ở dòng Affiliate ID.</p>
   <form id="fShop"><div class="fg"><label class="fl" style="grid-column:1/-1">Affiliate ID<input name="aff" value="${esc(shop.aff_id || '')}" autocomplete="off" placeholder="vd: 17312345678" required></label>
   <label class="fl">App ID (nếu có)<input name="id" value="${esc(shop.app_id || '')}" autocomplete="off"></label>
   <label class="fl">Mã bí mật của app (nếu có)<input name="secret" type="password" autocomplete="new-password" placeholder="${shop.has_secret ? 'Đã lưu, để trống nếu không đổi' : ''}"></label></div>
-  <p class="muted">Có App ID và mã bí mật (Shopee cấp ở mục <a class="lnk" href="https://affiliate.shopee.vn/open_api/list" target="_blank" rel="noopener">Open API ↗</a>) thì kết quả tìm kiếm hiện ngay trong web, kèm giá và hoa hồng.</p>
+  <p class="muted">Có App ID và mã bí mật (Shopee cấp ở mục <a class="lnk" href="https://affiliate.shopee.vn/open_api" target="_blank" rel="noopener">Open API ↗</a>) thì kết quả tìm kiếm hiện ngay trong web, kèm giá và hoa hồng.</p>
   <button class="btn">Lưu</button></form>`);
   $('#fShop').onsubmit = async e => {
     e.preventDefault(); const f = e.target.elements, b = e.target.querySelector('.btn'); b.disabled = true;
@@ -185,7 +188,7 @@ function shopBox() {
   ${a ? `<p><b>${esc(a.name)}</b><br><a class="lnk" href="${esc(/^https:\/\//.test(a.url) ? a.url : '#')}" target="_blank" rel="noopener">Mở thử link ↗</a> <button class="lnk" data-a="affdel">Bỏ link</button></p>` : ''}
   <form id="sFind" class="vrow" style="margin:0;align-items:end"><label class="fl" style="flex:1">Tên sản phẩm<input name="q" value="${esc(SQ.q)}" placeholder="vd: túi tote canvas" autocomplete="off"></label><button class="btn sm">Tìm trên Shopee</button></form>
   ${shop.has_secret && SQ.list && SQ.list.length ? `<div class="spick" style="margin-top:12px">${SQ.list.map((x, i) => `<button type="button" data-sp="${i}"><img src="${esc(x.img)}" alt="" referrerpolicy="no-referrer"><b>${esc(x.name.slice(0, 70))}</b><span>${vnd(x.price)}</span><span class="muted">Hoa hồng ${(x.rate * 100).toFixed(1).replace('.0', '')}% · đã bán ${x.sales}</span></button>`).join('')}</div>` : ''}
-  <form id="sPaste" class="vrow" style="margin:10px 0 0;align-items:end"><label class="fl" style="flex:1">${shop.has_secret ? 'Hoặc dán link sản phẩm' : 'Mở sản phẩm ưng ý trên Shopee, chép link rồi dán vào đây'}<input name="u" placeholder="https://shopee.vn/..." autocomplete="off"></label><button class="btn ghost sm">Gắn link</button></form>
+  <form id="sPaste" class="vrow" style="margin:10px 0 0;align-items:end"><label class="fl" style="flex:1">${shop.has_secret ? 'Hoặc dán link sản phẩm' : 'Bên Shopee: dán tên, bấm Search, chọn Get Link ở sản phẩm ưng ý, rồi dán link vào đây'}<input name="u" placeholder="https://s.shopee.vn/..." autocomplete="off"></label><button class="btn ghost sm">Gắn link</button></form>
   <p style="margin:10px 0 0"><button class="lnk" data-a="shopset">Cài đặt Shopee Affiliate</button></p></div>`;
 }
 
