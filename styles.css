@@ -466,3 +466,31 @@ input[type=color]{padding:4px;height:46px}
 .spost{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px}.spost .sth{width:72px;height:90px;border-radius:10px;background:var(--soft);display:grid;place-items:center;overflow:hidden;color:var(--mut);font-weight:700}.spost .sth img{width:100%;height:100%;object-fit:cover}.spost .schk{margin:8px 0 0}
 .sacc{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}.sacc .box{margin:0}.sacc h3{margin-top:0}.sacc p{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sacc p img{width:32px;height:32px;border-radius:50%}
 .mbox ol li{margin-bottom:6px}
+
+/* ---------- Cỡ chữ trang quản trị: gọn hơn cửa hàng, chữ thường 14px ---------- */
+body.adm{font-size:14px}
+body.adm h1{font-size:24px}body.adm h2{font-size:20px}
+body.adm .box h3,.adm-main h3{font-size:16px}
+body.adm .box h4{font-size:14px}
+body.adm .muted,body.adm .fl,body.adm .tb,body.adm .lnk,body.adm .hbar{font-size:13px}
+body.adm .btn{min-height:38px;padding:0 18px;font-size:14px}
+body.adm .btn.sm{min-height:34px;padding:0 14px;font-size:13px}
+body.adm .btn.ghost{border-width:1.5px}
+body.adm .tabs button,body.adm .tabl{min-height:34px;padding:0 13px;font-size:13px}
+body.adm .kpis b{font-size:22px}
+body.adm .box{padding:16px}
+body.adm .vdrop b{font-size:16px}
+body.adm .adm-bar .logo{font-size:22px}
+body.adm .adm-grp a{font-size:14px;min-height:38px}
+body.adm .adm-side nav a{font-size:14px;padding:9px 12px}
+body.adm .toast{font-size:14px}
+@media(min-width:1001px){
+ body.adm :is(input:not([type=range],[type=color],[type=checkbox],[type=radio]),select,textarea){font-size:14px;padding:8px 10px}
+ body.adm .tb :is(input:not([type=checkbox]),select){font-size:13px;padding:6px 8px}
+ body.adm input[type=color]{height:38px}
+}
+/* Điện thoại: ô nhập giữ 16px để iPhone không tự phóng to, nút vẫn đủ to để bấm */
+@media(max-width:1000px){
+ body.adm .btn,body.adm .btn.sm{min-height:40px}
+ body.adm .adm-grp a{font-size:12px;min-height:48px}
+}
