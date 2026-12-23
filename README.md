@@ -148,7 +148,7 @@ Cài một lần:
 - Token và mã bí mật nằm trong bảng chỉ máy chủ đọc được.
 - Chỉ đăng video, hình bạn có quyền dùng.
 
-**Link Shopee affiliate:** ở Soạn bài, gõ tên sản phẩm rồi bấm Tìm trên Shopee. Bấm **Cài đặt Shopee Affiliate** để điền Affiliate ID một lần. Chỉ có Affiliate ID thì web mở Shopee cho bạn chọn, bạn dán link sản phẩm về và web đổi thành link affiliate. Có thêm App ID và mã bí mật Open API thì kết quả hiện ngay trong web.
+**Link Shopee affiliate:** ở Soạn bài, gõ tên sản phẩm rồi bấm **Tìm trên Shopee**. Web mở trang Product Offer của Shopee Affiliate (tên đã chép sẵn), bạn bấm **Get Link** rồi dán link về. Dán link sản phẩm thường cũng được, web đổi thành link affiliate bằng Affiliate ID điền ở **Cài đặt Shopee Affiliate**. Có App ID và mã bí mật Open API thì kết quả hiện ngay trong web.
 
 ## Trước khi bán thật
 1. Đổi tài khoản ngân hàng trong Admin → Cài đặt (hoặc `BANK` trong `data.js`).
