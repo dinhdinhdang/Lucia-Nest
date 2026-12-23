@@ -7,9 +7,10 @@ const L = () => window.LN;
 const C = () => window.Cloud || {};
 const PL = {
   facebook: { n: 'Facebook', c: '#1877f2', max: 5000 }, instagram: { n: 'Instagram', c: '#d62976', max: 2200, tags: 5 }, threads: { n: 'Threads', c: '#444', max: 500, tags: 1 },
-  tiktok: { n: 'TikTok', c: '#111', max: 2200, tags: 5 }, youtube: { n: 'YouTube', c: '#e00', max: 2500, title: 100 }, pinterest: { n: 'Pinterest', c: '#bd081c', max: 500, title: 100 }
+  tiktok: { n: 'TikTok', c: '#111', max: 2200, tags: 5 }, youtube: { n: 'YouTube', c: '#e00', max: 2500, title: 100 }, pinterest: { n: 'Pinterest', c: '#bd081c', max: 500, title: 100 },
+  shopee: { n: 'Shopee Video', c: '#ee4d2d', max: 150, tags: 5, manual: 1 } // không có API cho người chỉ làm affiliate: web soạn sẵn, bạn đăng trong app
 };
-const KEYS = Object.keys(PL);
+const KEYS = Object.keys(PL), NET = KEYS.filter(p => !PL[p].manual);
 const TABS = [['admin-social', 'Soạn bài'], ['admin-social-posts', 'Lịch và bài đã đăng'], ['admin-social-accounts', 'Kết nối trang']];
 const TONES = ['Thân thiện, vui vẻ', 'Sang, tối giản', 'Hài hước, bắt trend', 'Kể chuyện nhẹ nhàng', 'Chốt đơn, khuyến mãi'];
 const ST = { cho: ['Chờ đăng', ''], chay: ['Đang đăng', ''], xong: ['Đã đăng', 'paid'], can_app: ['Chờ bạn bấm đăng', ''], loi: ['Lỗi', 'unpaid'] };
@@ -25,7 +26,7 @@ let D = blank();
 // ---------- tiện ích ----------
 const pref = (k, v) => { try { if (v === undefined) return localStorage.getItem('lucia_social_' + k); localStorage.setItem('lucia_social_' + k, v); } catch (e) { return null; } };
 const slots = () => { const a = [...new Set((pref('slots') || '11:30, 19:30, 21:00').match(/\b([01]?\d|2[0-3]):[0-5]\d\b/g) || [])].map(x => x.padStart(5, '0')).sort(); return a.length ? a : ['19:30']; };
-const defaultOn = () => { if (!D.on) D.on = KEYS.filter(p => accs[p].connected); if (!D.on.length && !D.id) D.on = ['facebook', 'instagram']; };
+const defaultOn = () => { if (!D.on) D.on = NET.filter(p => accs[p].connected); if (!D.on.length && !D.id) D.on = ['facebook', 'instagram']; };
 const esc = s => L().esc(s);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const here = h => location.hash === '#' + h;
@@ -135,10 +136,11 @@ window.socialFromVideo = async id => {
 // ---------- link Shopee affiliate ----------
 // Có App ID + mã bí mật Open API thì tìm ngay trong web; chưa có thì mở trang Shopee Affiliate
 // cho bạn tìm, bấm Get Link rồi dán về. Dán link sản phẩm thường thì web tự đổi thành link affiliate bằng Affiliate ID.
-const AFF_IN = ['facebook', 'threads', 'youtube']; // trang ghi link thẳng vào nội dung; Pinterest dùng ô link riêng, Instagram và TikTok không bấm được link
-const affLine = a => 'Mua trên Shopee (link tiếp thị liên kết): ' + a.url;
+const AFF_IN = ['facebook', 'threads', 'youtube', 'instagram', 'tiktok']; // ghi link vào nội dung; Pinterest dùng ô link riêng, Shopee Video gắn thẳng sản phẩm
+const NO_TAP = ['instagram', 'tiktok']; // link trong bài không bấm được nên chỉ thêm sang trang cá nhân
+const affLine = (p, a) => (NO_TAP.includes(p) ? 'Link mua trên Shopee ở trang cá nhân (link tiếp thị liên kết): ' : 'Mua trên Shopee (link tiếp thị liên kết): ') + a.url;
 const noAff = (t, a) => a ? String(t || '').split('\n').filter(l => !l.includes(a.url)).join('\n').trimEnd() : String(t || '');
-const withAff = (p, t) => { const a = D.options.aff, x = noAff(t, a); return a && x.trim() && AFF_IN.includes(p) ? x + '\n\n' + affLine(a) : x; };
+const withAff = (p, t) => { const a = D.options.aff, x = noAff(t, a); return a && x.trim() && AFF_IN.includes(p) ? x + '\n\n' + affLine(p, a) : x; };
 function setAff(a) {
   const old = D.options.aff; Object.values(D.content).forEach(c => { c.text = noAff(c.text, old); });
   if (!D.options.link || (old && D.options.link === old.url)) D.options.link = a ? a.url : '';
@@ -197,9 +199,9 @@ function issues(p) {
   const c = cont(p), t = full(p, c), m = D.media, v = m[0] && m[0].type === 'video' ? m[0] : null, bad = [], warn = [], a = accs && accs[p];
   if (!a || !a.connected) bad.push('Chưa kết nối');
   else if (a.error) bad.push(a.error + ', hãy kết nối lại');
-  if (len(p, t) > PL[p].max) bad.push(`Nội dung dài quá ${PL[p].max} ký tự`);
+  if (len(p, t) > PL[p].max) (PL[p].manual ? warn : bad).push(`Nội dung dài quá ${PL[p].max} ký tự`);
   if (PL[p].tags && c.tags.length > PL[p].tags) (p === 'instagram' ? bad : warn).push(p === 'threads' ? 'Threads chỉ gắn hashtag đầu tiên làm chủ đề' : `${PL[p].n} chỉ cho ${PL[p].tags} hashtag`);
-  if ((p === 'tiktok' || p === 'youtube') && !v) bad.push('Cần video');
+  if ((p === 'tiktok' || p === 'youtube' || p === 'shopee') && !v) bad.push('Cần video');
   if ((p === 'instagram' || p === 'pinterest') && !m.length) bad.push('Cần ảnh hoặc video');
   if ((p === 'facebook' || p === 'threads') && !m.length && !t) bad.push('Chưa có nội dung');
   if (p === 'instagram') { if (m.some(igBad)) bad.push('Ảnh quá dọc hoặc quá ngang so với khung Instagram, bấm "Thêm viền"'); if (v && (v.dur < 3 || v.dur > 900)) bad.push('Video phải dài 3 giây đến 15 phút'); }
@@ -209,9 +211,10 @@ function issues(p) {
   if (p === 'youtube') { if (!c.title.trim()) bad.push('Chưa có tiêu đề'); if (v && (v.dur > 180 || v.w > v.h)) warn.push('Sẽ là video thường, không phải Shorts'); }
   if (PL[p].title && c.title.length > PL[p].title) bad.push('Tiêu đề dài quá 100 ký tự');
   const a2 = D.options.aff;
+  if (p === 'shopee') { if (v && v.dur > 180) warn.push('Video dài quá 3 phút, Shopee có thể không nhận'); if (!a2) warn.push('Chưa chọn sản phẩm ở mục 2 để gắn vào video'); }
   if (a2 && AFF_IN.includes(p) && t && !t.includes(a2.url)) warn.push('Chưa có link Shopee trong bài');
   if (a2 && p === 'youtube' && v && v.dur <= 180 && v.w <= v.h) warn.push('Shorts không bấm được link trong mô tả');
-  if (a2 && (p === 'instagram' || p === 'tiktok')) warn.push('Không bấm được link trong bài, bạn dán link Shopee vào trang cá nhân nhé');
+  if (a2 && NO_TAP.includes(p)) warn.push('Link trong bài không bấm được, bạn nhớ dán link Shopee vào trang cá nhân');
   return { bad, warn };
 }
 const picked = () => KEYS.filter(p => D.on && D.on.includes(p));
@@ -224,6 +227,7 @@ function page(h, title, body) {
 }
 async function loadAccounts(clock) {
   const r = await fn({ task: 'accounts', clock: !!clock }); accs = {}; r.accounts.forEach(a => { accs[a.platform] = a; }); shop = r.shopee || {};
+  accs.shopee = { platform: 'shopee', connected: true, name: 'bạn tự đăng trong app' };
   return r;
 }
 const dot = p => `<i class="sdot" style="background:${PL[p].c}"></i>`;
@@ -232,7 +236,7 @@ const dot = p => `<i class="sdot" style="background:${PL[p].c}"></i>`;
 function paint() {
   const { $, app, toast } = L(), y = scrollY, on = picked(), v = D.media[0] && D.media[0].type === 'video' ? D.media[0] : null;
   if (!on.includes(cur)) cur = on[0] || 'facebook';
-  const none = !KEYS.some(p => accs[p].connected);
+  const none = !NET.some(p => accs[p].connected);
   page('admin-social', 'Soạn bài', `
   ${none ? '<div class="box note"><b>Chưa kết nối trang nào.</b> Bạn vẫn soạn và lưu nháp được. Để đăng thật, vào <a class="lnk" href="#admin-social-accounts">Kết nối trang</a>.</div>' : ''}
   <div class="adm-2"><div>
@@ -291,7 +295,7 @@ function paint() {
     if (d.left) { const i = +d.left; [D.media[i - 1], D.media[i]] = [D.media[i], D.media[i - 1]]; paint(); }
     if (d.pad) guard(async () => { const m = D.media[+d.pad]; D.media[+d.pad] = await addImage(m.file, m.w / m.h < 0.8 ? 0.8 : 1.91); });
     if (d.sp) { const x = SQ.list[+d.sp]; setAff({ name: x.name.slice(0, 150), url: x.link }); toast('Đã gắn link Shopee'); paint(); }
-    if (d.a === 'affdel') { setAff(null); paint(); } if (d.a === 'shopset') shopSetup(); if (d.a === 'affadd') { const c = cont(cur); c.text = c.text.trim() ? withAff(cur, c.text) : affLine(D.options.aff); paint(); }
+    if (d.a === 'affdel') { setAff(null); paint(); } if (d.a === 'shopset') shopSetup(); if (d.a === 'affadd') { const c = cont(cur); c.text = c.text.trim() ? withAff(cur, c.text) : affLine(cur, D.options.aff); paint(); }
     if (d.a === 'studio') pickStudio(); if (d.a === 'prod') pickProduct(); if (d.a === 'ai') writeAI();
     if (d.a === 'slot') guard(async () => { D.at = localInput(await nextSlot()); });
     if (d.a === 'draft') submit(true); if (d.a === 'go') confirmGo(); if (d.a === 'new') { D = blank(); start(); }
@@ -309,6 +313,7 @@ function editor(p) {
     <label class="fl">Link khi bấm vào ghim<input data-o="link" type="url" value="${esc(o.link)}" placeholder="${esc(prod ? 'link sản phẩm' : 'https://')}"></label></div>` : ''}
   ${p === 'youtube' ? `<label class="fl">Ai xem được<select data-o="privacy">${[['public', 'Công khai'], ['unlisted', 'Ai có link'], ['private', 'Chỉ mình tôi']].map(([k, t]) => `<option value="${k}" ${k === o.privacy ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
   ${p === 'tiktok' ? '<p class="muted">TikTok không cho app riêng của shop tự đăng công khai. Web sẽ gửi video vào Hộp thư trong app TikTok, bạn mở app, dán nội dung rồi bấm Đăng.</p>' : ''}
+  ${p === 'shopee' ? '<p class="muted">Shopee chưa cho tài khoản affiliate tự đăng từ web khác. Tới giờ, bài nằm ở mục <b>Chờ bạn bấm đăng</b>: bạn tải video, chép nội dung rồi đăng trong app Shopee.</p>' : ''}
   ${picked().length > 1 ? '<button class="lnk" data-copyall="1">Dùng nội dung này cho các trang còn lại</button>' : ''}`;
 }
 function check() {
@@ -344,7 +349,7 @@ async function autoWrite() {
 // Chữ ký của shop (hotline, link...) thêm vào cuối bài AI viết. Threads và Pinterest ngắn nên bỏ qua.
 function signed(p, text) {
   const s = (pref('sign') || '').trim();
-  return !s || p === 'threads' || p === 'pinterest' || text.includes(s) ? text : text.trim() + '\n\n' + s;
+  return !s || p === 'threads' || p === 'pinterest' || p === 'shopee' || text.includes(s) ? text : text.trim() + '\n\n' + s;
 }
 // Khung giờ gần nhất của shop mà chưa có bài nào hẹn trong vòng 30 phút
 async function nextSlot() {
@@ -441,28 +446,35 @@ let posts = [];
 async function listPage(quiet) {
   const { app, toast } = L();
   posts = await C().api('/rest/v1/social_posts?select=*,social_targets(*)&order=created_at.desc&limit=60') || [];
-  fails = posts.reduce((n, p) => n + p.social_targets.filter(t => t.status === 'loi').length, 0);
+  fails = posts.reduce((n, p) => n + p.social_targets.filter(t => t.status === 'loi' || t.status === 'can_app').length, 0);
   if (!here('admin-social-posts') || (quiet && !L().$('#modal').hidden)) return;
   const y = scrollY;
-  const grp = p => p.status === 'nhap' ? 2 : p.social_targets.some(t => t.status === 'cho' || t.status === 'chay') ? 0 : 1;
+  const grp = p => p.status === 'nhap' ? 2 : p.social_targets.some(t => t.status === 'cho' || t.status === 'chay') ? 0 : p.social_targets.some(t => t.status === 'can_app') ? 3 : 1; // 3 = chờ bạn bấm đăng
   const row = p => {
     const ts = p.social_targets.slice().sort((a, b) => KEYS.indexOf(a.platform) - KEYS.indexOf(b.platform)), edit = p.status === 'nhap' || (ts.every(t => t.status === 'cho' && !t.locked_until) && new Date(p.scheduled_at) > new Date());
     return `<div class="box spost"><div class="sth">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : 'Aa'}</div><div><b>${esc(p.name)}</b><br><span class="muted">${p.status === 'nhap' ? 'Nháp · ' + when(p.updated_at) : when(p.scheduled_at)}</span>
       ${p.status === 'nhap' ? '' : `<ul class="schk">${ts.map(t => `<li>${dot(t.platform)}<b>${PL[t.platform].n}</b> <span class="pay-b ${ST[t.status][1]}">${ST[t.status][0]}</span>
-        ${t.url ? `<a class="lnk" href="${esc(/^https:\/\//.test(t.url) ? t.url : '#')}" target="_blank" rel="noopener">Xem bài ↗</a>` : ''}${t.status === 'can_app' ? `<button class="lnk" data-copy="${p.id}">Chép nội dung</button>` : ''}${t.status === 'loi' && !p.purged_at ? `<button class="lnk" data-retry="${p.id}|${t.platform}">Thử lại</button>` : ''}
+        ${t.url ? `<a class="lnk" href="${esc(/^https:\/\//.test(t.url) ? t.url : '#')}" target="_blank" rel="noopener">Xem bài ↗</a>` : ''}${t.status === 'can_app' ? `${t.platform === 'shopee' && !p.purged_at ? `<button class="lnk" data-dl="${p.id}">Tải video</button>` : ''}<button class="lnk" data-copy="${p.id}|${t.platform}">Chép nội dung</button>${t.platform === 'shopee' && p.options.aff ? `<a class="lnk" href="${esc(/^https:\/\//.test(p.options.aff.url) ? p.options.aff.url : '#')}" target="_blank" rel="noopener">Mở sản phẩm cần gắn ↗</a>` : ''}<button class="lnk" data-done="${p.id}|${t.platform}">Tôi đã đăng xong</button>` : ''}${t.status === 'loi' && !p.purged_at ? `<button class="lnk" data-retry="${p.id}|${t.platform}">Thử lại</button>` : ''}
         ${t.error ? `<span class="bad">${esc(t.error)}</span>` : t.note ? `<span class="muted">${esc(t.note)}</span>` : ''}</li>`).join('')}</ul>`}
-      <div class="vrow" style="margin:8px 0 0">${edit ? `<button class="btn ghost sm" data-edit="${p.id}">Sửa</button>` : grp(p) === 1 ? `<button class="btn ghost sm" data-dup="${p.id}">Đăng lại bài này</button>` : ''}<button class="lnk" data-rm="${p.id}">${grp(p) === 0 ? 'Huỷ và xoá' : 'Xoá khỏi danh sách'}</button></div></div></div>`;
+      <div class="vrow" style="margin:8px 0 0">${edit ? `<button class="btn ghost sm" data-edit="${p.id}">Sửa</button>` : grp(p) !== 0 ? `<button class="btn ghost sm" data-dup="${p.id}">Đăng lại bài này</button>` : ''}<button class="lnk" data-rm="${p.id}">${grp(p) === 0 ? 'Huỷ và xoá' : 'Xoá khỏi danh sách'}</button></div></div></div>`;
   };
-  page('admin-social-posts', 'Lịch và bài đã đăng', posts.length ? ['Sắp đăng và đang đăng', 'Đã đăng', 'Nháp'].map((t, g) => { const l = posts.filter(p => grp(p) === g); if (g === 0) l.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)); return l.length ? `<h3>${t}</h3>${l.map(row).join('')}` : ''; }).join('') + '<p class="muted">File ảnh, video được tự dọn khỏi máy chủ 7 ngày sau khi đăng xong (30 ngày nếu còn trang bị lỗi). Bài trên các trang vẫn giữ nguyên.</p>' : '<p class="muted">Chưa có bài nào. Vào mục Soạn bài để bắt đầu.</p>');
+  page('admin-social-posts', 'Lịch và bài đã đăng', posts.length ? [[3, 'Chờ bạn bấm đăng'], [0, 'Sắp đăng và đang đăng'], [1, 'Đã đăng'], [2, 'Nháp']].map(([g, t]) => { const l = posts.filter(p => grp(p) === g); if (g === 0) l.sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at)); return l.length ? `<h3>${t}</h3>${l.map(row).join('')}` : ''; }).join('') + '<p class="muted">File ảnh, video được tự dọn khỏi máy chủ 7 ngày sau khi đăng xong (30 ngày nếu còn trang bị lỗi hoặc chờ bạn bấm đăng). Bài trên các trang vẫn giữ nguyên.</p>' : '<p class="muted">Chưa có bài nào. Vào mục Soạn bài để bắt đầu.</p>');
   scrollTo(0, y);
   let armed = '';
   app.oninput = app.onchange = null;
   app.onclick = async e => {
-    const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = posts.find(x => x.id === (d.edit || d.dup || d.rm || d.copy));
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset, p = posts.find(x => x.id === (d.edit || d.dup || d.rm || d.dl || (d.copy || '').split('|')[0]));
     try {
       if (d.edit) { b.disabled = true; b.textContent = 'Đang mở...'; await openPost(p); }
       if (d.dup) { b.disabled = true; b.textContent = 'Đang mở...'; await openPost(p, true); }
-      if (d.copy) { await navigator.clipboard.writeText(full('tiktok', p.content.tiktok || { text: '' })); toast('Đã chép nội dung và hashtag'); }
+      if (d.copy) { const pl = d.copy.split('|')[1]; await navigator.clipboard.writeText(full(pl, p.content[pl] || { text: '' })); toast('Đã chép nội dung và hashtag'); }
+      if (d.dl) {
+        b.disabled = true; b.textContent = 'Đang tải...';
+        const res = await C().raw('/storage/v1/object/authenticated/social/' + p.media[0].path); if (!res.ok) throw new Error('Không tải được video của bài này');
+        const a = document.createElement('a'), url = URL.createObjectURL(await res.blob()); a.href = url; a.download = (p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'video') + '.mp4'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+        b.disabled = false; b.textContent = 'Tải video';
+      }
+      if (d.done) { const [id, pl] = d.done.split('|'); b.disabled = true; await C().rpc('social_done', { p_post: id, p_platform: pl }); toast('Đã đánh dấu xong'); await listPage(); }
       if (d.retry) { const [id, pl] = d.retry.split('|'); b.disabled = true; await C().rpc('social_retry', { p_post: id, p_platform: pl }); await fn({ task: 'run', post_id: id }).catch(console.warn); await listPage(); }
       if (d.rm) {
         if (armed !== d.rm) { armed = d.rm; b.textContent = 'Bấm lần nữa để xoá (bài đã lên trang vẫn còn)'; clearTimeout(pollT); return; }
@@ -495,10 +507,11 @@ async function accountsPage() {
   const { app, $, toast } = L(), r = await loadAccounts(true); if (!here('admin-social-accounts')) return;
   page('admin-social-accounts', 'Kết nối trang', `
   ${r.clock && r.clock !== 'ok' ? `<div class="box note"><b class="warn">Cần sửa:</b> ${CLOCK[r.clock]}</div>` : '<p class="muted">Hẹn giờ đang hoạt động.</p>'}
-  <div class="sacc">${KEYS.map(p => { const a = accs[p]; return `<div class="box"><h3>${dot(p)}${PL[p].n}</h3>
+  <div class="sacc">${NET.map(p => { const a = accs[p]; return `<div class="box"><h3>${dot(p)}${PL[p].n}</h3>
     ${a.connected ? `<p>${a.avatar ? `<img src="${esc(a.avatar)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<b>${esc(a.name)}</b> <span class="pay-b ${a.error ? 'unpaid' : 'paid'}">${a.error ? 'Cần kết nối lại' : 'Đã kết nối'}</span></p>` : p === 'facebook' && a.pages && a.pages.length > 1 ? '<p class="warn">Còn 1 bước: chọn fanpage bên dưới</p>' : '<p class="muted">Chưa kết nối</p>'}
     ${p === 'facebook' && a.pages && a.pages.length > 1 ? `<label class="fl">Fanpage<select id="fbPage"><option value="">Chọn fanpage</option>${a.pages.map(x => `<option value="${esc(x.id)}" ${x.id === a.account_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : ''}
-    <div class="vrow" style="margin:10px 0 0">${a.has_secret ? `<button class="btn sm ${a.connected && !a.error ? 'ghost' : ''}" data-go="${p}">${a.connected ? 'Kết nối lại' : 'Kết nối'}</button>` : ''}<button class="${a.has_secret || a.connected ? 'lnk' : 'btn sm'}" data-set="${p}">${a.has_secret || a.connected ? 'Sửa cài đặt' : 'Cài đặt'}</button>${a.connected ? `<button class="lnk" data-off="${p}">Ngắt</button>` : ''}</div></div>`; }).join('')}</div>`);
+    <div class="vrow" style="margin:10px 0 0">${a.has_secret ? `<button class="btn sm ${a.connected && !a.error ? 'ghost' : ''}" data-go="${p}">${a.connected ? 'Kết nối lại' : 'Kết nối'}</button>` : ''}<button class="${a.has_secret || a.connected ? 'lnk' : 'btn sm'}" data-set="${p}">${a.has_secret || a.connected ? 'Sửa cài đặt' : 'Cài đặt'}</button>${a.connected ? `<button class="lnk" data-off="${p}">Ngắt</button>` : ''}</div></div>`; }).join('')}
+  <div class="box"><h3>${dot('shopee')}Shopee Video</h3><p class="muted">Không cần kết nối. Web soạn sẵn nội dung và nhắc theo lịch, bạn đăng trong app Shopee.</p></div></div>`);
   let armed = '';
   app.oninput = null;
   app.onchange = async e => { if (e.target.id !== 'fbPage' || !e.target.value) return; try { await fn({ task: 'pick_page', platform: 'facebook', id: e.target.value }); toast('Đã chọn fanpage'); accountsPage(); } catch (err) { toast(nice(err)); } };
@@ -554,7 +567,7 @@ window.renderSocial = async (h, kit) => {
   K.shell(h, title, '<p class="muted">Đang tải...</p>');
   try {
     if (back) await finishBack();
-    if (h !== 'admin-social-posts') await C().api('/rest/v1/social_targets?select=post_id&status=eq.loi').then(r => { fails = (r || []).length; }).catch(console.warn);
+    if (h !== 'admin-social-posts') await C().api('/rest/v1/social_targets?select=post_id&status=in.(loi,can_app)').then(r => { fails = (r || []).length; }).catch(console.warn);
     if (h === 'admin-social-accounts') await accountsPage();
     else if (h === 'admin-social-posts') await listPage();
     else { if (!accs || !D.media.length) await loadAccounts(); if (here('admin-social')) start(); }
