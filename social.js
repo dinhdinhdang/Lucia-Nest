@@ -20,7 +20,7 @@ const REDIRECT = location.origin + location.pathname.replace(/index\.html$/, '')
 
 let shop = {}, SQ = { q: '', list: null };
 let K = null, accs = null, fails = 0, boards = null, busy = '', cur = 'facebook', pollT = null;
-const blank = () => ({ id: null, name: '', media: [], on: null, content: {}, options: { privacy: 'public', board: '', link: '', aff: null }, product: '', note: '', tone: TONES[0], subs: '', hooks: [], by: '', at: '', saved: [] });
+const blank = () => ({ id: null, name: '', media: [], on: null, content: {}, options: { privacy: 'public', board: '', link: '', aff: null, tt: '' }, product: '', note: '', tone: TONES[0], subs: '', hooks: [], by: '', at: '', saved: [] });
 let D = blank();
 
 // ---------- tiện ích ----------
@@ -136,8 +136,9 @@ window.socialFromVideo = async id => {
 // ---------- link Shopee affiliate ----------
 // Có App ID + mã bí mật Open API thì tìm ngay trong web; chưa có thì mở trang Shopee Affiliate
 // cho bạn tìm, bấm Get Link rồi dán về. Dán link sản phẩm thường thì web tự đổi thành link affiliate bằng Affiliate ID.
-const AFF_IN = ['facebook', 'threads', 'youtube', 'instagram', 'tiktok']; // ghi link vào nội dung; Pinterest dùng ô link riêng, Shopee Video gắn thẳng sản phẩm
-const NO_TAP = ['instagram', 'tiktok']; // link trong bài không bấm được nên chỉ thêm sang trang cá nhân
+const AFF_IN = ['facebook', 'threads', 'youtube', 'instagram']; // ghi link vào nội dung; Pinterest dùng ô link riêng, Shopee Video gắn thẳng sản phẩm, TikTok dùng giỏ hàng TikTok Shop
+const NO_TAP = ['instagram']; // link trong bài không bấm được nên chỉ thêm sang trang cá nhân
+const ttItem = s => { const u = (s.match(/https:\/\/[^\s"'<>]+/) || [])[0]; return u ? `<a class="lnk" href="${esc(u)}" target="_blank" rel="noopener">Mở sản phẩm gắn giỏ hàng ↗</a>` : `<span class="muted">Gắn giỏ hàng: ${esc(s)}</span>`; };
 const affLine = (p, a) => (NO_TAP.includes(p) ? 'Link mua trên Shopee ở trang cá nhân (link tiếp thị liên kết): ' : 'Mua trên Shopee (link tiếp thị liên kết): ') + a.url;
 const noAff = (t, a) => a ? String(t || '').split('\n').filter(l => !l.includes(a.url)).join('\n').trimEnd() : String(t || '');
 const withAff = (p, t) => { const a = D.options.aff, x = noAff(t, a); return a && x.trim() && AFF_IN.includes(p) ? x + '\n\n' + affLine(p, a) : x; };
@@ -206,7 +207,7 @@ function issues(p) {
   if ((p === 'facebook' || p === 'threads') && !m.length && !t) bad.push('Chưa có nội dung');
   if (p === 'instagram') { if (m.some(igBad)) bad.push('Ảnh quá dọc hoặc quá ngang so với khung Instagram, bấm "Thêm viền"'); if (v && (v.dur < 3 || v.dur > 900)) bad.push('Video phải dài 3 giây đến 15 phút'); }
   if (p === 'threads' && v && v.dur > 300) bad.push('Video dài quá 5 phút');
-  if (p === 'tiktok' && v && v.dur > 600) bad.push('Video dài quá 10 phút');
+  if (p === 'tiktok') { if (v && v.dur > 600) bad.push('Video dài quá 10 phút'); if (!(D.options.tt || '').trim()) warn.push('Chưa ghi sản phẩm TikTok Shop để gắn giỏ hàng'); }
   if (p === 'pinterest') { if (!D.options.board) bad.push('Chưa chọn bảng'); if (!c.title.trim()) bad.push('Chưa có tiêu đề'); if (m.length > 5) warn.push('Chỉ lấy 5 ảnh đầu'); if (v && v.dur < 4) bad.push('Video phải dài từ 4 giây'); }
   if (p === 'youtube') { if (!c.title.trim()) bad.push('Chưa có tiêu đề'); if (v && (v.dur > 180 || v.w > v.h)) warn.push('Sẽ là video thường, không phải Shorts'); }
   if (PL[p].title && c.title.length > PL[p].title) bad.push('Tiêu đề dài quá 100 ký tự');
@@ -312,7 +313,8 @@ function editor(p) {
   ${p === 'pinterest' ? `<div class="fg"><label class="fl">Bảng<select data-o="board"><option value="">${boards ? 'Chọn bảng' : 'Đang tải...'}</option>${(boards || []).map(b => `<option value="${esc(b.id)}" ${b.id === o.board ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
     <label class="fl">Link khi bấm vào ghim<input data-o="link" type="url" value="${esc(o.link)}" placeholder="${esc(prod ? 'link sản phẩm' : 'https://')}"></label></div>` : ''}
   ${p === 'youtube' ? `<label class="fl">Ai xem được<select data-o="privacy">${[['public', 'Công khai'], ['unlisted', 'Ai có link'], ['private', 'Chỉ mình tôi']].map(([k, t]) => `<option value="${k}" ${k === o.privacy ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
-  ${p === 'tiktok' ? '<p class="muted">TikTok không cho app riêng của shop tự đăng công khai. Web sẽ gửi video vào Hộp thư trong app TikTok, bạn mở app, dán nội dung rồi bấm Đăng.</p>' : ''}
+  ${p === 'tiktok' ? `<label class="fl" style="margin-top:8px">Sản phẩm TikTok Shop gắn giỏ hàng (link hoặc tên)<input data-o="tt" value="${esc(o.tt || '')}" maxlength="500" placeholder="Dán link sản phẩm trong app TikTok, hoặc ghi tên"></label>` : ''}
+  ${p === 'tiktok' ? '<p class="muted">TikTok không cho app riêng của shop tự đăng công khai. Web sẽ gửi video vào Hộp thư trong app TikTok, bạn mở app, dán nội dung, bấm <b>Thêm liên kết → Sản phẩm</b> để gắn giỏ hàng rồi bấm Đăng.</p>' : ''}
   ${p === 'shopee' ? '<p class="muted">Shopee chưa cho tài khoản affiliate tự đăng từ web khác. Tới giờ, bài nằm ở mục <b>Chờ bạn bấm đăng</b>: bạn tải video, chép nội dung rồi đăng trong app Shopee.</p>' : ''}
   ${picked().length > 1 ? '<button class="lnk" data-copyall="1">Dùng nội dung này cho các trang còn lại</button>' : ''}`;
 }
@@ -371,6 +373,7 @@ function writeAI() {
     const info = { shop: SETTINGS.shopName || 'Lucia Nest', giong_van: D.tone, ghi_chu_cua_shop: D.note, phu_de_video: D.subs.slice(0, 3000), loai_bai: D.media[0] ? (D.media[0].type === 'video' ? 'video' : D.media.length + ' ảnh') : 'chỉ chữ' };
     if (p) info.san_pham = { ten: p.name, gia: p.price, gia_goc: p.compare > p.price ? p.compare : undefined, mau: p.colors, size: p.sizes, thuong_hieu: p.brand, mo_ta: p.desc, thong_so: p.specs };
     else if (aff) info.san_pham = { ten: aff.name, noi_ban: 'Shopee' };
+    if ((D.options.tt || '').trim()) info.tiktok_co_gio_hang = true;
     let r;
     try { r = await C().fn('ai', { task: 'post', platforms: on, images: await shots(), info }); } catch (e) {
       const m = String(e.message);
@@ -454,7 +457,7 @@ async function listPage(quiet) {
     const ts = p.social_targets.slice().sort((a, b) => KEYS.indexOf(a.platform) - KEYS.indexOf(b.platform)), edit = p.status === 'nhap' || (ts.every(t => t.status === 'cho' && !t.locked_until) && new Date(p.scheduled_at) > new Date());
     return `<div class="box spost"><div class="sth">${p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : 'Aa'}</div><div><b>${esc(p.name)}</b><br><span class="muted">${p.status === 'nhap' ? 'Nháp · ' + when(p.updated_at) : when(p.scheduled_at)}</span>
       ${p.status === 'nhap' ? '' : `<ul class="schk">${ts.map(t => `<li>${dot(t.platform)}<b>${PL[t.platform].n}</b> <span class="pay-b ${ST[t.status][1]}">${ST[t.status][0]}</span>
-        ${t.url ? `<a class="lnk" href="${esc(/^https:\/\//.test(t.url) ? t.url : '#')}" target="_blank" rel="noopener">Xem bài ↗</a>` : ''}${t.status === 'can_app' ? `${t.platform === 'shopee' && !p.purged_at ? `<button class="lnk" data-dl="${p.id}">Tải video</button>` : ''}<button class="lnk" data-copy="${p.id}|${t.platform}">Chép nội dung</button>${t.platform === 'shopee' && p.options.aff ? `<a class="lnk" href="${esc(/^https:\/\//.test(p.options.aff.url) ? p.options.aff.url : '#')}" target="_blank" rel="noopener">Mở sản phẩm cần gắn ↗</a>` : ''}<button class="lnk" data-done="${p.id}|${t.platform}">Tôi đã đăng xong</button>` : ''}${t.status === 'loi' && !p.purged_at ? `<button class="lnk" data-retry="${p.id}|${t.platform}">Thử lại</button>` : ''}
+        ${t.url ? `<a class="lnk" href="${esc(/^https:\/\//.test(t.url) ? t.url : '#')}" target="_blank" rel="noopener">Xem bài ↗</a>` : ''}${t.status === 'can_app' ? `${t.platform === 'shopee' && !p.purged_at ? `<button class="lnk" data-dl="${p.id}">Tải video</button>` : ''}<button class="lnk" data-copy="${p.id}|${t.platform}">Chép nội dung</button>${t.platform === 'shopee' && p.options.aff ? `<a class="lnk" href="${esc(/^https:\/\//.test(p.options.aff.url) ? p.options.aff.url : '#')}" target="_blank" rel="noopener">Mở sản phẩm cần gắn ↗</a>` : ''}${t.platform === 'tiktok' && p.options.tt ? ttItem(p.options.tt) : ''}<button class="lnk" data-done="${p.id}|${t.platform}">Tôi đã đăng xong</button>` : ''}${t.status === 'loi' && !p.purged_at ? `<button class="lnk" data-retry="${p.id}|${t.platform}">Thử lại</button>` : ''}
         ${t.error ? `<span class="bad">${esc(t.error)}</span>` : t.note ? `<span class="muted">${esc(t.note)}</span>` : ''}</li>`).join('')}</ul>`}
       <div class="vrow" style="margin:8px 0 0">${edit ? `<button class="btn ghost sm" data-edit="${p.id}">Sửa</button>` : grp(p) !== 0 ? `<button class="btn ghost sm" data-dup="${p.id}">Đăng lại bài này</button>` : ''}<button class="lnk" data-rm="${p.id}">${grp(p) === 0 ? 'Huỷ và xoá' : 'Xoá khỏi danh sách'}</button></div></div></div>`;
   };

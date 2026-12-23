@@ -324,7 +324,7 @@ const RUN: Record<Platform, (c: Ctx) => Promise<Step>> = {
     }
     const s = (await postJson(`${TT}/post/publish/status/fetch/`, { publish_id: st.publish }, token)).data || {};
     if (s.status === "FAILED") throw new Stop("TikTok từ chối video: " + (s.fail_reason || "không rõ lý do"));
-    if (s.status === "SEND_TO_USER_INBOX" || s.status === "PUBLISH_COMPLETE") return { done: true, app: s.status !== "PUBLISH_COMPLETE", note: "Video đã vào hộp thư TikTok. Mở app TikTok, vào Hộp thư, dán nội dung rồi bấm Đăng" };
+    if (s.status === "SEND_TO_USER_INBOX" || s.status === "PUBLISH_COMPLETE") return { done: true, app: s.status !== "PUBLISH_COMPLETE", note: "Video đã vào hộp thư TikTok. Mở app TikTok, vào Hộp thư, dán nội dung, gắn giỏ hàng (Thêm liên kết → Sản phẩm) rồi bấm Đăng" };
     return { wait: 20 };
   },
 
