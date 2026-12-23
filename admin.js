@@ -3,7 +3,20 @@
 const BANKS = [['970436', 'Vietcombank'], ['970415', 'VietinBank'], ['970418', 'BIDV'], ['970405', 'Agribank'], ['970407', 'Techcombank'], ['970422', 'MB Bank'], ['970416', 'ACB'], ['970432', 'VPBank'], ['970423', 'TPBank'], ['970403', 'Sacombank']];
 const REGIONS = { hcm: 'Nội thành TP HCM', mn: 'Miền Nam', mt: 'Miền Trung, Tây Nguyên', hn: 'Hà Nội', mb: 'Miền Bắc' };
 const CARRIERS = ['GHN', 'GHTK', 'Viettel Post', 'J&T Express'];
-const MENU = [['admin', 'Tổng quan'], ['admin-orders', 'Đơn hàng'], ['admin-products', 'Sản phẩm'], ['admin-inventory', 'Kho hàng'], ['admin-channels', 'Kênh bán hàng'], ['admin-reports', 'Báo cáo'], ['admin-coupons', 'Mã giảm giá'], ['admin-viral', 'Video viral'], ['admin-video', 'Studio Video'], ['admin-social', 'Đăng bài'], ['admin-blog', 'Blog'], ['admin-seo', 'SEO'], ['admin-theme', 'Giao diện'], ['admin-pages', 'Trang nội dung'], ['admin-settings', 'Cài đặt']];
+// Menu chia theo cụm: [mã cụm, tên, hình, các mục]. Cài đặt nằm riêng, cụm nào cũng thấy.
+const GROUPS = [
+  ['sale', 'Bán hàng', '<path d="M5 8h14l-1 12H6L5 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/>', [['admin', 'Tổng quan'], ['admin-orders', 'Đơn hàng'], ['admin-products', 'Sản phẩm'], ['admin-inventory', 'Kho hàng'], ['admin-channels', 'Kênh bán hàng'], ['admin-coupons', 'Mã giảm giá'], ['admin-reports', 'Báo cáo']]],
+  ['video', 'Video', '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="m15 11 6-4v10l-6-4"/>', [['admin-viral', 'Chủ đề hot'], ['admin-viral-search', 'Tìm video'], ['admin-viral-lib', 'Kho video'], ['admin-viral-stats', 'Thống kê'], ['admin-video', 'Studio Video']]],
+  ['social', 'Đăng bài', '<path d="M4 12 20 4l-5 16-4-6-7-2Z"/><path d="m11 14 9-10"/>', [['admin-social', 'Soạn bài'], ['admin-social-posts', 'Lịch và bài đã đăng'], ['admin-social-accounts', 'Kết nối trang']]],
+  ['site', 'Website', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', [['admin-theme', 'Giao diện'], ['admin-pages', 'Trang nội dung'], ['admin-blog', 'Blog'], ['admin-seo', 'SEO']]]
+];
+const groupOf = h => GROUPS.find(g => g[3].some(m => m[0] === h));
+const badge = {};        // số nhỏ cạnh mục menu, vd badge['admin-orders'] = 3
+// Nhớ cụm đang dùng và mục mở gần nhất của từng cụm
+const NAV_KEY = 'lucia_admin_nav';
+let nav = { g: 'sale', last: {} }, opened = false;
+try { const n = JSON.parse(localStorage.getItem(NAV_KEY)); if (n && GROUPS.some(g => g[0] === n.g)) nav = { g: n.g, last: n.last || {} }; } catch (e) {}
+const lastIn = g => g[3].some(m => m[0] === nav.last[g[0]]) ? nav.last[g[0]] : g[3][0][0];
 let E = null;            // sản phẩm đang sửa
 let pBrand = '';
 let oTab = 'all', oQ = '', oPay = '', oCh = '', oRec = '', pQ = '', pCat = '';
@@ -19,12 +32,20 @@ const vsku = (p, c, s) => L().vsku(p, c, s);
 
 function shell(active, title, body, actions = '') {
   const { app, S } = L();
-  const pending = S.orders.filter(o => o.status === 0).length;
-  app.innerHTML = `<div class="adm-w"><aside class="adm-side"><a class="logo" href="#admin">Lucia<span>Nest</span></a><span class="muted">Quản trị cửa hàng</span>
-    <nav>${MENU.map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}">${t}${h === 'admin-orders' && pending ? ` <i>${pending}</i>` : ''}</a>`).join('')}</nav>
+  badge['admin-orders'] = S.orders.filter(o => o.status === 0).length;
+  const own = groupOf(active);
+  if (own) { nav.g = own[0]; nav.last[own[0]] = active; try { localStorage.setItem(NAV_KEY, JSON.stringify(nav)); } catch (e) {} }
+  const cur = own || GROUPS.find(g => g[0] === nav.g), num_ = n => n ? ` <i>${n}</i>` : '';
+  const item = ([h, t]) => `<a href="#${h}" ${h === active ? 'class="on" aria-current="page"' : ''}>${t}${num_(badge[h])}</a>`;
+  app.innerHTML = `<header class="adm-bar"><a class="logo" href="#admin">Lucia<span>Nest</span></a>
+    <nav class="adm-grp" aria-label="Cụm quản trị">${GROUPS.map(g => `<a href="#${lastIn(g)}" ${g === cur ? 'class="on" aria-current="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${g[2]}</svg><span>${g[1]}${num_(g[3].reduce((a, m) => a + (badge[m[0]] || 0), 0))}</span></a>`).join('')}</nav></header>
+  <div class="adm-w"><aside class="adm-side"><nav aria-label="${cur[1]}">${cur[3].map(item).join('')}</nav>
+    <nav class="adm-set" aria-label="Cài đặt">${item(['admin-settings', 'Cài đặt'])}</nav>
     <a class="btn ghost" href="#home" style="min-height:40px">Xem cửa hàng ↗</a></aside>
   <section class="adm-main"><div class="adm-top"><h1>${title}</h1><div class="adm-act">${actions}</div></div>${body}</section></div>
   <div class="modal" id="modal" hidden></div>`;
+  const on = app.querySelector('.adm-side nav .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - 60; // điện thoại: kéo mục đang mở vào tầm nhìn
+  if (window.Cloud && Cloud.side) Cloud.side();
 }
 function modal(html) { const m = L().$('#modal'); m.innerHTML = `<div class="mbox"><button class="icon mx" data-mclose aria-label="Đóng">✕</button>${html}</div>`; m.hidden = false; }
 
@@ -919,9 +940,18 @@ function seoPage() {
   };
 }
 
+// Video, Đăng bài tải dữ liệu xong mới vẽ. Nếu lúc đó người dùng đã sang mục khác thì bỏ, không vẽ đè lên mục mới.
+const STALE = new Error('Đã chuyển sang mục khác');
+function run(render, h, exact) {
+  const draw = (active, ...rest) => { if (location.hash.slice(1) !== h || (exact && active !== h)) throw STALE; shell(active, ...rest); };
+  Promise.resolve(render(h, { shell: draw, modal, badge })).catch(e => { if (e !== STALE) throw e; });
+}
 let STATUS_;
 window.renderAdmin = h => {
   STATUS_ = L().STATUS;
+  // Lần đầu mở #admin: vào lại cụm dùng lần trước
+  if (!opened && h === 'admin' && nav.g !== 'sale') { h = lastIn(GROUPS.find(g => g[0] === nav.g)); history.replaceState(null, '', '#' + h); }
+  opened = true;
   if (h !== 'admin-settings') resetArm = false;
   if (h === 'admin') dash();
   else if (h === 'admin-orders') orders();
@@ -939,9 +969,9 @@ window.renderAdmin = h => {
   else if (h === 'admin-blog') { BE = null; blogList(); }
   else if (h.startsWith('admin-blog-')) blogEditor(h.slice(11));
   else if (h === 'admin-seo') seoPage();
-  else if (h.startsWith('admin-viral') && window.renderViral) window.renderViral(h, { shell, modal });
-  else if (h.startsWith('admin-social') && window.renderSocial) window.renderSocial(h, { shell, modal });
-  else if (h.startsWith('admin-video') && window.renderVideo) window.renderVideo(h, { shell, modal });
+  else if (h.startsWith('admin-viral') && window.renderViral) run(window.renderViral, h, true);
+  else if (h.startsWith('admin-social') && window.renderSocial) run(window.renderSocial, h, true);
+  else if (h.startsWith('admin-video') && window.renderVideo) run(window.renderVideo, h);
   else dash();
   document.title = 'Quản trị · Lucia Nest';
 };

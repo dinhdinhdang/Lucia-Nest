@@ -1,4 +1,4 @@
-// Video viral (Admin → Video viral): bảng hot, tìm video viral, kho video, thống kê của Douyin / RedNote.
+// Video viral (Admin → Video): bảng hot, tìm video viral, kho video, thống kê của Douyin / RedNote.
 // Trang này chỉ tạo "lệnh" vào Supabase (bảng viral_jobs). Máy thu thập (thư mục viral-worker, chạy trên máy tính
 // có trình duyệt đã đăng nhập Douyin/RedNote) nhận lệnh, lấy dữ liệu rồi ghi lại vào viral_videos / viral_hot.
 // Video tải về nằm ở Storage bucket 'viral' và mở thẳng được trong Studio Video.
@@ -86,10 +86,10 @@ function help() {
 }
 
 // ---------- khung chung ----------
+const titleOf = h => (TABS.find(t => t[0] === h) || TABS[0])[1];
 function page(h, title, body) {
   const { $ } = L();
-  K.shell('admin-viral', 'Video viral', `<div id="vjobs" class="box vjobs"></div>
-  <div class="tabs adm-tabs">${TABS.map(([k, t]) => `<a class="tabl ${k === h ? 'on' : ''}" href="#${k}">${t}</a>`).join('')}</div>${body}`);
+  K.shell(h, titleOf(h), `<div id="vjobs" class="box vjobs"></div>${body}`);
   paintJobs();
   const m = $('#modal'); if (m) m.onclick = e => { if (e.target === m || e.target.closest('[data-mclose]')) m.hidden = true; };
   $('#vjobs').onclick = async e => {
@@ -209,7 +209,7 @@ async function lib() {
   <div class="vrow"><b>${vids.length}${vids.length === 300 ? '+' : ''} bài</b>
   ${vids.some(v => !v.title_vi && v.title) ? '<button class="btn ghost sm" id="libVi">Dịch tiêu đề sang tiếng Việt</button>' : ''}
   ${F.keyword ? `<button class="lnk bad" id="forget">Xoá chủ đề «${esc(F.keyword)}» khỏi kho</button>` : ''}</div>
-  ${vids.length ? `<div class="vgrid">${vids.map(card).join('')}</div>` : '<p class="muted">Chưa có video. Vào tab "Tìm video" hoặc "Chủ đề hot" để lấy video.</p>'}`);
+  ${vids.length ? `<div class="vgrid">${vids.map(card).join('')}</div>` : '<p class="muted">Chưa có video. Vào mục "Tìm video" hoặc "Chủ đề hot" để lấy video.</p>'}`);
   const lf = $('#lf');
   lf.onchange = lf.onsubmit = e => {
     if (e.type === 'submit') e.preventDefault();
@@ -314,10 +314,10 @@ window.renderViral = async (h, kit) => {
   K = kit;
   const { app, esc } = L();
   if (!C().on || !C().api) {
-    K.shell('admin-viral', 'Video viral', `<div class="box note"><b>Cần nối Supabase trước.</b> Video viral lấy dữ liệu qua một máy thu thập chạy trên máy tính của bạn và lưu vào Supabase. Điền <code>config.js</code> và chạy <code>supabase/viral.sql</code> theo README rồi mở lại trang này.</div>`);
+    K.shell(h, titleOf(h), `<div class="box note"><b>Cần nối Supabase trước.</b> Video viral lấy dữ liệu qua một máy thu thập chạy trên máy tính của bạn và lưu vào Supabase. Điền <code>config.js</code> và chạy <code>supabase/viral.sql</code> theo README rồi mở lại trang này.</div>`);
     return;
   }
-  app.innerHTML = '<div class="wrap" style="padding:80px 16px;text-align:center"><p class="muted">Đang tải...</p></div>';
+  K.shell(h, titleOf(h), '<p class="muted">Đang tải...</p>');
   try {
     await loadJobs(); watchJobs();
     if (h === 'admin-viral-search') await search();
@@ -326,7 +326,7 @@ window.renderViral = async (h, kit) => {
     else await hot();
   } catch (e) {
     console.warn(e);
-    K.shell('admin-viral', 'Video viral', `<div class="box note"><b>Không tải được dữ liệu.</b> ${esc(nice(e))}</div>`);
+    K.shell(h, titleOf(h), `<div class="box note"><b>Không tải được dữ liệu.</b> ${esc(nice(e))}</div>`);
   }
 };
 })();

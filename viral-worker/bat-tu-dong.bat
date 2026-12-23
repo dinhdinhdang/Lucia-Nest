@@ -14,6 +14,6 @@ if errorlevel 1 (echo Khong tao duoc loi tat khoi dong. & pause & exit /b)
 start "" .venv\Scripts\pythonw.exe worker.py --an
 echo.
 echo Xong! May thu thap dang chay ngam va se tu chay moi khi mo may.
-echo Kiem tra: vao Admin - Video viral, thay "May thu thap dang bat" la duoc (doi khoang 20 giay).
+echo Kiem tra: vao Admin - Video, thay "May thu thap dang bat" la duoc (doi khoang 20 giay).
 echo Muon tat: bam dup tat-tu-dong.bat
 pause

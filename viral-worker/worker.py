@@ -1,7 +1,7 @@
 """Máy thu thập video viral Douyin / RedNote cho trang Admin của Lucia Nest.
 
 Chạy trên máy tính của bạn (Windows/Mac), mở một trình duyệt Edge/Chrome thật đã đăng nhập Douyin và RedNote.
-Trang Admin → Video viral tạo lệnh (lấy bảng hot, tìm video, tải video) vào Supabase; máy này nhận lệnh,
+Trang Admin → Video tạo lệnh (lấy bảng hot, tìm video, tải video) vào Supabase; máy này nhận lệnh,
 chạy, rồi ghi kết quả ngược lại. Video tải về được đưa lên Supabase Storage (bucket 'viral') để mở thẳng
 trong Studio Video.
 
@@ -288,7 +288,7 @@ class Worker:
             self.api.rest("DELETE", "viral_jobs", f"created_at=lt.{old}", prefer="return=minimal")
         except Exception as e:
             log("Lỗi dọn lệnh cũ:", e)
-        log("Đang chờ lệnh từ trang Admin → Video viral. Đừng đóng cửa sổ này và cửa sổ trình duyệt của công cụ.")
+        log("Đang chờ lệnh từ trang Admin → Video. Đừng đóng cửa sổ này và cửa sổ trình duyệt của công cụ.")
         beat = 0
         while True:
             try:

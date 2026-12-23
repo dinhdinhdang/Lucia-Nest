@@ -25,7 +25,13 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `supabase/functions/ai/index.ts` – hàm AI trên Supabase: dịch phụ đề, đọc chữ Trung (Claude), giọng đọc tiếng Việt (Google Cloud)
 
 ## Trang quản trị (Admin)
-Mở đường dẫn web kèm `#admin`. Có: Tổng quan, Đơn hàng, Sản phẩm & kho (biến thể, tồn kho, ảnh, CSV), Mã giảm giá, Video viral, Studio Video, Giao diện, Trang nội dung, Cài đặt.
+Mở đường dẫn web kèm `#admin`. Các mục chia thành 4 cụm, bấm tên cụm ở trên cùng (điện thoại: cạnh dưới) để chuyển:
+- **Bán hàng**: Tổng quan, Đơn hàng, Sản phẩm, Kho hàng, Kênh bán hàng, Mã giảm giá, Báo cáo
+- **Video**: Chủ đề hot, Tìm video, Kho video, Thống kê, Studio Video
+- **Đăng bài**: Soạn bài, Lịch và bài đã đăng, Kết nối trang
+- **Website**: Giao diện, Trang nội dung, Blog, SEO
+
+Cài đặt nằm riêng ở cuối menu trái.
 Khi `config.js` còn trống: dữ liệu chỉ lưu trong trình duyệt đang dùng và Admin không cần mật khẩu (chế độ thử).
 Khi đã điền Supabase: Admin phải đăng nhập, mọi thay đổi và đơn hàng lưu trên máy chủ.
 
@@ -47,12 +53,12 @@ Cách hoạt động:
 - Ảnh tải lên trong Admin được cất ở Supabase Storage (bucket `images`).
 - Gói miễn phí của Supabase tạm dừng dự án nếu 7 ngày không có ai truy cập; vào supabase.com bấm **Restore** là chạy lại.
 
-## Video viral Douyin / RedNote (Admin → Video viral)
+## Video viral Douyin / RedNote (Admin → Video)
 Tìm video đang viral trên Douyin và RedNote (Xiaohongshu), lưu vào kho, so sánh chủ đề, rồi tải bản không watermark và mở thẳng trong Studio Video để sửa.
 
 Douyin và RedNote chặn máy chủ nước ngoài và hay hỏi captcha, nên phần lấy dữ liệu chạy trên **máy tính của bạn** bằng trình duyệt Edge/Chrome thật đã đăng nhập. Trang Admin chỉ gửi lệnh và hiển thị kết quả:
 ```
-Admin → Video viral ──lệnh──▶ Supabase (viral_jobs) ◀──nhận lệnh── Máy thu thập (viral-worker, máy tính của bạn)
+Admin → Video ──lệnh──▶ Supabase (viral_jobs) ◀──nhận lệnh── Máy thu thập (viral-worker, máy tính của bạn)
                      ◀──kết quả, video── (viral_videos, viral_hot, Storage 'viral') ◀──ghi── 
 ```
 Cài một lần:
@@ -63,7 +69,7 @@ Cài một lần:
    - Tắt hẳn: `tat-tu-dong.bat`. Xem lỗi: `xem-nhat-ky.bat` (mở file `worker.log`).
    - Muốn xem nó đang làm gì: chạy `tat-tu-dong.bat` rồi mở `chay.bat` (có cửa sổ đen). Hai chế độ không chạy cùng lúc được.
    - Máy tính phải đang bật (không ngủ) thì lệnh từ Admin mới chạy; lệnh gửi lúc máy tắt sẽ chờ và tự chạy khi máy bật lại.
-5. Vào Admin → Video viral, bấm **Mở cửa sổ đăng nhập Douyin/RedNote**, quét QR bằng app điện thoại. Đăng nhập được giữ cho các lần sau.
+5. Vào Admin → Video, bấm **Mở cửa sổ đăng nhập Douyin/RedNote**, quét QR bằng app điện thoại. Đăng nhập được giữ cho các lần sau.
 
 Dùng:
 - **Chủ đề hot**: lấy bảng hot search của Douyin/RedNote, xem chủ đề nào lên/xuống hạng so với lần trước, dịch sang tiếng Việt (cần hàm AI), bấm "Lấy video viral →" để gom video của chủ đề đó.
@@ -80,7 +86,7 @@ Lưu ý:
 - Douyin/RedNote đổi web thường xuyên; nếu một chức năng ngừng chạy, cửa sổ đen sẽ ghi lỗi để sửa.
 - Chỉ dùng video để tham khảo xu hướng. Muốn đăng lại video của người khác cần xin phép tác giả.
 
-## Studio Video (Admin → Studio Video)
+## Studio Video (Admin → Video → Studio Video)
 Sửa video gốc Douyin/1688 thành video tiếng Việt để đăng TikTok, Reels, Facebook. Mọi thứ chạy ngay trong trình duyệt (nên dùng Chrome hoặc Edge trên máy tính), video lưu trong trình duyệt của máy đang dùng, không tải lên máy chủ.
 1. **Tải video gốc lên** (mp4, mov, webm; nên 15–90 giây).
 2. **Âm thanh & nhạc**: bỏ hết âm thanh gốc (mặc định, hết giọng Trung), hoặc lọc giọng giữ nhạc nền gốc (thử nghiệm). Chọn nhạc nền: 4 kiểu nhạc do web tự soạn (không dính bản quyền) hoặc tải file nhạc của bạn.
@@ -113,7 +119,7 @@ Cách đọc chữ và dịch:
   2. Supabase → **Edge Functions → Secrets** → thêm `GEMINI_API_KEY` = khoá vừa sao chép.
   3. Mở hàm `ai` trong Supabase, dán lại toàn bộ file `supabase/functions/ai/index.ts` bản mới, bấm **Deploy**.
 
-Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình). Video xuất xong bấm **Đăng lên mạng xã hội** để chuyển sang phần Đăng bài. Video lấy từ Admin → Video viral được đưa thẳng vào Studio (xem phần trên).
+Chưa có ở bản này: xoá chữ bằng AI vẽ lại nền (cần máy chủ GPU), nghe lời nói Trung (không có phụ đề trên hình). Video xuất xong bấm **Đăng lên mạng xã hội** để chuyển sang phần Đăng bài. Video lấy từ Admin → Video được đưa thẳng vào Studio (xem phần trên).
 
 ## Đăng bài mạng xã hội (Admin → Đăng bài)
 Đăng một lần lên fanpage Facebook, Instagram, Threads, Pinterest, TikTok, YouTube. Lấy video vừa xuất từ Studio Video, tải ảnh/video khác lên, hoặc lấy ảnh sản phẩm. AI xem hình, phụ đề và thông tin sản phẩm rồi viết nội dung + hashtag riêng cho từng trang. Đăng ngay, hẹn giờ (không cần bật máy) hoặc lưu nháp.
