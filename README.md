@@ -128,7 +128,7 @@ Cài một lần:
 | Trang | Đăng được | Lưu ý |
 |---|---|---|
 | Facebook (fanpage) | chữ, ảnh, nhiều ảnh, video | Video dọc 9:16 dài 3–90 giây thành Reel. App Meta phải ở chế độ Live thì khách mới thấy bài |
-| Instagram | ảnh, nhiều ảnh, Reel | Cần tài khoản Business hoặc Creator. Tối đa 5 hashtag |
+| Instagram | ảnh, nhiều ảnh, Reel | Cần tài khoản Business hoặc Creator, liên kết với fanpage thì tự kết nối cùng Facebook. Tối đa 5 hashtag |
 | Threads | chữ, ảnh, nhiều ảnh, video | Tối đa 500 ký tự, 1 chủ đề |
 | Pinterest | ảnh, tối đa 5 ảnh, video | App mức Trial tạo ghim chỉ mình bạn thấy; phải xin duyệt Standard |
 | TikTok | video | Gửi vào Hộp thư trong app TikTok, bạn dán nội dung và bấm Đăng. TikTok không duyệt tự đăng công khai cho app nội bộ |
@@ -136,7 +136,9 @@ Cài một lần:
 
 - Mỗi file tối đa 50 MB (gói miễn phí Supabase). Video lớn hơn được nén bớt ngay trong trình duyệt. Nên dùng Chrome hoặc Edge trên máy tính.
 - Mất kết nối đúng lúc bấm đăng thì web không tự đăng lại, để tránh trùng bài; bạn kiểm tra trang rồi bấm **Thử lại**.
-- File tạm được dọn khỏi Supabase 7 ngày sau khi đăng xong.
+- File tạm được dọn khỏi Supabase 7 ngày sau khi đăng xong (30 ngày nếu còn trang bị lỗi).
+- **Xếp vào khung giờ trống**: chọn giờ gần nhất trong khung giờ của shop mà chưa có bài nào hẹn. Khung giờ và chữ ký được nhớ trên trình duyệt đang dùng.
+- Lấy video từ Studio thì AI tự viết nội dung luôn. Bài cũ có nút **Đăng lại bài này** để soạn bài mới từ bài đó.
 - Token và mã bí mật nằm trong bảng chỉ máy chủ đọc được.
 - Chỉ đăng video, hình bạn có quyền dùng.
 

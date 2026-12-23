@@ -127,13 +127,14 @@ begin
     returning t.*;
 end $$;
 
--- Bài đã đăng xong hết từ hơn 7 ngày trước: file tạm trên Storage dọn được
+-- File tạm trên Storage dọn được: bài đã đăng xong hết hơn 7 ngày, hoặc còn trang lỗi mà hơn 30 ngày không ai thử lại
 create or replace function public.social_purgeable() returns table (id uuid, media jsonb)
 language sql stable security definer set search_path = public as $$
   select p.id, p.media from social_posts p
   where p.status = 'dang' and p.purged_at is null and p.media <> '[]'::jsonb
     and exists (select 1 from social_targets t where t.post_id = p.id)
-    and not exists (select 1 from social_targets t where t.post_id = p.id and (t.status not in ('xong', 'can_app') or t.updated_at > now() - interval '7 days'))
+    and not exists (select 1 from social_targets t where t.post_id = p.id
+      and (t.status in ('cho', 'chay') or t.updated_at > now() - case when t.status = 'loi' then interval '30 days' else interval '7 days' end))
   limit 20
 $$;
 
@@ -143,6 +144,13 @@ language plpgsql security definer set search_path = public as $$
 declare v_url text; v_key text;
 begin
   insert into social_config values ('last_tick', to_jsonb(now())) on conflict (key) do update set value = excluded.value;
+  if extract(minute from now()) = 0 then  -- nhật ký đồng hồ mỗi phút thêm một dòng, chỉ giữ 2 ngày cho khỏi đầy cơ sở dữ liệu
+    begin
+      delete from cron.job_run_details where end_time < now() - interval '2 days'
+        and jobid in (select jobid from cron.job where jobname = 'lucia-social');
+    exception when others then null;  -- dọn không được cũng không ảnh hưởng việc đăng bài
+    end;
+  end if;
   select value #>> '{}' into v_url from social_config where key = 'fn_url';   -- hàm "social" tự ghi khi admin mở trang Đăng bài
   select value #>> '{}' into v_key from social_config where key = 'cron_secret';
   if v_url is null or v_key is null then return; end if;
