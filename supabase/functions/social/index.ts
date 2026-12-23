@@ -15,7 +15,7 @@ type Obj = Record<string, any>;
 type Platform = "facebook" | "instagram" | "threads" | "pinterest" | "tiktok" | "youtube";
 const PLATFORMS: Platform[] = ["facebook", "instagram", "threads", "pinterest", "tiktok", "youtube"];
 const FB = "https://graph.facebook.com/v26.0";
-const IG = "https://graph.instagram.com/v26.0";
+const IG_LOGIN = "https://graph.instagram.com/v26.0"; // Instagram kết nối riêng; kết nối qua fanpage thì dùng FB
 const TH = "https://graph.threads.com/v1.0";
 const PIN = "https://api.pinterest.com/v5";
 const TT = "https://open.tiktokapis.com/v2";
@@ -98,7 +98,7 @@ const at = (sec: unknown) => Number(sec) > 0 ? new Date(Date.now() + Number(sec)
 const inDays = (n: number) => new Date(Date.now() + n * DAY).toISOString();
 
 const SCOPES: Record<Platform, string> = {
-  facebook: "pages_show_list,pages_read_engagement,pages_manage_posts",
+  facebook: "pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish",
   instagram: "instagram_business_basic,instagram_business_content_publish",
   threads: "threads_basic,threads_content_publish",
   pinterest: "user_accounts:read,boards:read,boards:write,pins:read,pins:write",
@@ -156,11 +156,18 @@ async function finishAuth(p: Platform, code: string, redirect_uri: string) {
   return save(p, { account_id: ch.id, name: ch.snippet.title, avatar: ch.snippet.thumbnails?.default?.url || null, secret: { token: t.access_token, refresh: t.refresh_token }, expires_at: at(t.expires_in) });
 }
 const save = (platform: Platform, row: Obj) => upsert("social_accounts", { platform, expires_at: null, refresh_at: null, error: null, updated_at: new Date().toISOString(), ...row });
-const savePage = (g: Obj, pages: Obj[]) => save("facebook", { account_id: g.id, name: g.name, avatar: g.avatar, secret: { token: g.token, pages } });
+async function savePage(g: Obj, pages: Obj[]) {
+  await save("facebook", { account_id: g.id, name: g.name, avatar: g.avatar, secret: { token: g.token, pages } });
+  // Instagram đã liên kết với fanpage thì kết nối luôn bằng token của trang (không hết hạn). Đổi sang trang chưa liên kết thì bỏ Instagram của trang cũ.
+  const ig = await get(`${FB}/${g.id}`, { fields: "instagram_business_account{id,username,profile_picture_url}", access_token: g.token })
+    .then((x) => x.instagram_business_account).catch((e) => { console.error("instagram", String((e as Error).message)); return null; });
+  if (ig) await save("instagram", { account_id: String(ig.id), name: ig.username || "", avatar: ig.profile_picture_url || null, secret: { token: g.token, fb: true } });
+  else if ((await account("instagram"))?.secret.fb) await db("/rest/v1/social_accounts?platform=eq.instagram", { method: "DELETE" });
+}
 // Instagram, Threads: token 60 ngày, dùng cho cả đăng nhập và dán token
 async function saveToken(p: Platform, token: string, expires?: number) {
   const me = p === "instagram"
-    ? await get(`${IG}/me`, { fields: "user_id,username,profile_picture_url", access_token: token })
+    ? await get(`${IG_LOGIN}/me`, { fields: "user_id,username,profile_picture_url", access_token: token })
     : await get(`${TH}/me`, { fields: "id,username,threads_profile_picture_url", access_token: token });
   const one = me.data?.[0] || me;
   return save(p, { account_id: String(one.user_id || one.id), name: one.username || "", avatar: one.profile_picture_url || one.threads_profile_picture_url || null, secret: { token }, expires_at: at(expires || 60 * 86400), refresh_at: inDays(25) });
@@ -236,7 +243,7 @@ const RUN: Record<Platform, (c: Ctx) => Promise<Step>> = {
   },
 
   async instagram({ post, acc, st, text, commit }) {
-    const id = acc.account_id!, access_token = acc.secret.token, m = post.media;
+    const id = acc.account_id!, access_token = acc.secret.token, m = post.media, IG = acc.secret.fb ? FB : IG_LOGIN;
     if (!m.length) throw new Stop("Instagram cần ít nhất 1 ảnh hoặc video");
     if (!st.container) {
       if (m[0].type === "video") st.container = (await postForm(`${IG}/${id}/media`, { media_type: "REELS", video_url: await signed(m[0].path), caption: text, share_to_feed: "true", access_token })).id;

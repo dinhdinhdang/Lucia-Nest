@@ -128,7 +128,7 @@ Cài một lần:
 | Trang | Đăng được | Lưu ý |
 |---|---|---|
 | Facebook (fanpage) | chữ, ảnh, nhiều ảnh, video | Video dọc 9:16 dài 3–90 giây thành Reel. App Meta phải ở chế độ Live thì khách mới thấy bài |
-| Instagram | ảnh, nhiều ảnh, Reel | Cần tài khoản Business hoặc Creator. Tối đa 5 hashtag |
+| Instagram | ảnh, nhiều ảnh, Reel | Cần tài khoản Business hoặc Creator, liên kết với fanpage thì tự kết nối cùng Facebook. Tối đa 5 hashtag |
 | Threads | chữ, ảnh, nhiều ảnh, video | Tối đa 500 ký tự, 1 chủ đề |
 | Pinterest | ảnh, tối đa 5 ảnh, video | App mức Trial tạo ghim chỉ mình bạn thấy; phải xin duyệt Standard |
 | TikTok | video | Gửi vào Hộp thư trong app TikTok, bạn dán nội dung và bấm Đăng. TikTok không duyệt tự đăng công khai cho app nội bộ |
