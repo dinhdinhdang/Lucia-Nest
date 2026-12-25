@@ -38,7 +38,7 @@ const keyForm = () => `<section class="panel" aria-labelledby="kh"><h2 id="kh">D
 const opt = (id, label, list, v) => `<div><label for="${id}">${label}</label><select id="${id}" data-set="${id}">${list.map(([k, t]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
 function home() {
   view = 'home'; const has = store.get('key', ''), past = store.get('past', []);
-  show(`${sky('<h1>Luyện nói tiếng Anh cùng Miu</h1><p>Miu nói chuyện với bạn như một người bạn qua điện thoại, nhờ giọng của Gemini. Nói xong thì xem góp ý phát âm, ngữ pháp và cách nói hay hơn.</p>', has ? 'happy' : 'idle', 'mic')}<div class="wrap">
+  show(`${sky('<h1>Luyện nói tiếng Anh cùng Miu</h1><p>Miu nói chuyện với bạn như một người bạn qua điện thoại, nhờ giọng của Gemini. Nói xong thì xem góp ý phát âm, ngữ pháp và cách nói hay hơn.</p>', has ? 'happy' : 'smug', 'mic')}<div class="wrap">
 ${has ? '' : keyForm()}
 <section><form id="topicf"><label class="lead" for="topic">Hôm nay bạn muốn nói về gì?</label><div class="join"><input id="topic" maxlength="300" placeholder="Ví dụ: xin sếp thêm ngân sách quảng cáo"><button class="btn">Bắt đầu nói</button></div><p class="note">Gõ tiếng Việt hay tiếng Anh đều được.</p></form></section>
 <section><h2>Hoặc chọn một tình huống</h2><ul class="scenes">${SCENES.map(s => `<li><button data-scene="${s.id}"><b>${esc(s.title)}</b><span>${esc(s.note)}</span></button></li>`).join('')}</ul></section>
@@ -104,8 +104,8 @@ function leave() { clearInterval(tick); unwake(); hintCtl?.abort(); if (talk) { 
 const spoke = () => cur.turns.filter(t => t.me && t.x.trim()).length;
 function ended(kind) {
   leave(); view = 'ended';
-  show(`<section class="wrap solo">${cat('oops')}<div class="panel"><h1>Cuộc nói chuyện bị ngắt</h1><p>${esc(ERR[kind] || ERR.other)}</p>
-<div class="ctrl left"><button class="btn" id="again">Thử lại</button>${spoke() ? '<button class="btn line" id="toreview">Xem góp ý phần đã nói</button>' : ''}<button class="btn line" id="home">Về trang đầu</button></div></div></section>`);
+  show(`<section class="wrap solo">${cat('cry')}<div class="panel"><h1>Cuộc nói chuyện bị ngắt</h1><p>${esc(ERR[kind] || ERR.other)}</p>
+<div class="ctrl left">${kind === 'key' ? '<button class="btn" id="delkey">Dán khóa khác</button>' : '<button class="btn" id="again">Thử lại</button>'}${spoke() ? '<button class="btn line" id="toreview">Xem góp ý phần đã nói</button>' : ''}<button class="btn line" id="home">Về trang đầu</button></div></div></section>`);
 }
 
 /* Gợi ý khi bí: ba câu dựa theo đoạn đang nói. */
@@ -152,7 +152,7 @@ ${c.turns.slice(-80).map(t => (t.me ? 'Learner: ' : 'Partner: ') + t.x).join('\n
     if (view === 'review' && cur === c) result(rec);
   } catch (e) {
     if (view !== 'review' || cur !== c) return;
-    show(`<section class="wrap solo">${cat('oops')}<div class="panel"><h1>Chưa góp ý được</h1><p>${esc(ERR[e.kind] || ERR.other)}</p><p>Cuộc nói chuyện vẫn còn đây, miễn là bạn chưa đóng trang.</p><div class="ctrl left"><button class="btn" id="toreview">Thử lại</button><button class="btn line" id="home">Về trang đầu</button></div></div></section>`);
+    show(`<section class="wrap solo">${cat('cry')}<div class="panel"><h1>Chưa góp ý được</h1><p>${esc(ERR[e.kind] || ERR.other)}</p><p>Cuộc nói chuyện vẫn còn đây, miễn là bạn chưa đóng trang.</p><div class="ctrl left"><button class="btn" id="toreview">Thử lại</button><button class="btn line" id="home">Về trang đầu</button></div></div></section>`);
   }
 }
 function result(p) {
@@ -188,7 +188,7 @@ document.addEventListener('click', e => {
     case 'cap': { const h = !store.get('hide', false); store.set('hide', h); $('#log').hidden = h; b.textContent = h ? 'Hiện chữ' : 'Ẩn chữ'; b.setAttribute('aria-pressed', h); return; }
     case 'again': return begin(cur.sceneId, cur.topic);
     case 'home': return home();
-    case 'delkey': store.del('key'); home(); return toast('Đã xóa khóa khỏi máy này.');
+    case 'delkey': store.del('key'); home(); return toast('Đã xóa khóa cũ khỏi máy này.');
   }
 });
 document.addEventListener('change', e => { const k = e.target.dataset.set; if (k) store.set(k, e.target.value); });
