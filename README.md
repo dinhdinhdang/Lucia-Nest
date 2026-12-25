@@ -22,6 +22,7 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `supabase/social.sql` – bảng bài đăng, tài khoản và đồng hồ hẹn giờ
 - `supabase/functions/social/index.ts` – hàm trên Supabase giữ kết nối và đăng bài
 - `viral-worker/` – máy thu thập chạy trên máy tính của bạn (Python + Edge/Chrome)
+- `luyen-noi/` – trang luyện nói tiếng Anh với Gemini, tách riêng khỏi cửa hàng, không có link từ trang bán hàng. Mở bằng địa chỉ web kèm `luyen-noi/`. Khóa Gemini do người dùng tự dán, chỉ lưu trong trình duyệt, không bao giờ ghi vào mã nguồn. Tên mẫu Gemini nằm ở đầu `luyen-noi/gemini.js`
 - `supabase/functions/ai/index.ts` – hàm AI trên Supabase: dịch phụ đề, đọc chữ Trung (Claude), giọng đọc tiếng Việt (Google Cloud)
 
 ## Trang quản trị (Admin)
