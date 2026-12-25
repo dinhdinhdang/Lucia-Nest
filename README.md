@@ -31,7 +31,7 @@ Mở đường dẫn web kèm `#admin`. Các mục chia thành 4 cụm, bấm t�
 - **Đăng bài**: Soạn bài, Lịch và bài đã đăng, Kết nối trang
 - **Website**: Giao diện, Trang nội dung, Blog, SEO
 
-Cài đặt nằm riêng ở cuối menu trái.
+Cài đặt nằm riêng ở cuối menu trái. Ngay trên đó là **Học tiếng Anh**, mở web học riêng trên claude.ai (cần đăng nhập Claude).
 Khi `config.js` còn trống: dữ liệu chỉ lưu trong trình duyệt đang dùng và Admin không cần mật khẩu (chế độ thử).
 Khi đã điền Supabase: Admin phải đăng nhập, mọi thay đổi và đơn hàng lưu trên máy chủ.
 
