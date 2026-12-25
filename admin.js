@@ -10,6 +10,8 @@ const GROUPS = [
   ['social', 'Đăng bài', '<path d="M4 12 20 4l-5 16-4-6-7-2Z"/><path d="m11 14 9-10"/>', [['admin-social', 'Soạn bài'], ['admin-social-posts', 'Lịch và bài đã đăng'], ['admin-social-accounts', 'Kết nối trang']]],
   ['site', 'Website', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>', [['admin-theme', 'Giao diện'], ['admin-pages', 'Trang nội dung'], ['admin-blog', 'Blog'], ['admin-seo', 'SEO']]]
 ];
+// Web học tiếng Anh riêng trên claude.ai, chỉ mở được bằng tài khoản Claude của chủ shop
+const STUDY_URL = 'https://claude.ai/artifact/Rt3RXkssuywnCUjYaWfvu9';
 const groupOf = h => GROUPS.find(g => g[3].some(m => m[0] === h));
 const badge = {};        // số nhỏ cạnh mục menu, vd badge['admin-orders'] = 3
 // Nhớ cụm đang dùng và mục mở gần nhất của từng cụm
@@ -40,7 +42,7 @@ function shell(active, title, body, actions = '') {
   app.innerHTML = `<header class="adm-bar"><a class="logo" href="#admin">Lucia<span>Nest</span></a>
     <nav class="adm-grp" aria-label="Cụm quản trị">${GROUPS.map(g => `<a href="#${lastIn(g)}" ${g === cur ? 'class="on" aria-current="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${g[2]}</svg><span>${g[1]}${num_(g[3].reduce((a, m) => a + (badge[m[0]] || 0), 0))}</span></a>`).join('')}</nav></header>
   <div class="adm-w"><aside class="adm-side"><nav aria-label="${cur[1]}">${cur[3].map(item).join('')}</nav>
-    <nav class="adm-set" aria-label="Cài đặt">${item(['admin-settings', 'Cài đặt'])}</nav>
+    <nav class="adm-set" aria-label="Cài đặt"><a href="${STUDY_URL}" target="_blank" rel="noopener noreferrer">Học tiếng Anh ↗</a>${item(['admin-settings', 'Cài đặt'])}</nav>
     <a class="btn ghost" href="#home" style="min-height:40px">Xem cửa hàng ↗</a></aside>
   <section class="adm-main"><div class="adm-top"><h1>${title}</h1><div class="adm-act">${actions}</div></div>${body}</section></div>
   <div class="modal" id="modal" hidden></div>`;
