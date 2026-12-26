@@ -128,7 +128,9 @@ async function finishAuth(p: Platform, code: string, redirect_uri: string) {
     const r = await get(`${FB}/me/accounts`, { fields: "id,name,access_token,picture{url}", limit: 100, access_token: l.access_token });
     const pages = (r.data || []).filter((x: Obj) => x.access_token).map((x: Obj) => ({ id: x.id, name: x.name, token: x.access_token, avatar: x.picture?.data?.url || null }));
     if (!pages.length) throw new Stop("Không thấy fanpage nào. Khi Facebook hỏi, hãy chọn đúng fanpage và cho phép hết các quyền");
-    return pages.length === 1 ? savePage(pages[0], pages) : save(p, { account_id: null, name: "", avatar: null, secret: { pages } });
+    const old = (await account(p))?.account_id, g = pages.length === 1 ? pages[0] : pages.find((x: Obj) => x.id === old); // kết nối lại thì giữ fanpage đang dùng
+    if (g) return savePage(g, pages);
+    await findIg(pages); return save(p, { account_id: null, name: "", avatar: null, secret: { pages } });
   }
   if (p === "instagram") {
     const s = await postForm("https://api.instagram.com/oauth/access_token", std), one = s.data?.[0] || s;
@@ -159,13 +161,22 @@ async function finishAuth(p: Platform, code: string, redirect_uri: string) {
   return save(p, { account_id: ch.id, name: ch.snippet.title, avatar: ch.snippet.thumbnails?.default?.url || null, secret: { token: t.access_token, refresh: t.refresh_token }, expires_at: at(t.expires_in) });
 }
 const save = (platform: Platform, row: Obj) => upsert("social_accounts", { platform, expires_at: null, refresh_at: null, error: null, updated_at: new Date().toISOString(), ...row });
+// Tìm Instagram liên kết với từng fanpage, ghi vào page.ig
+const findIg = (pages: Obj[]) => Promise.all(pages.map(async (g) => {
+  try {
+    const x = (await get(`${FB}/${g.id}`, { fields: "instagram_business_account{id,username,profile_picture_url}", access_token: g.token })).instagram_business_account;
+    g.ig = x ? { id: String(x.id), name: x.username || "", avatar: x.profile_picture_url || null } : null;
+  } catch (e) { console.error("instagram", String((e as Error).message)); } // lỗi tạm thời thì giữ kết quả lần trước
+}));
+const saveIg = (g: Obj) => save("instagram", { account_id: g.ig.id, name: g.ig.name, avatar: g.ig.avatar, secret: { token: g.token, fb: true } });
 async function savePage(g: Obj, pages: Obj[]) {
+  await findIg(pages);
   await save("facebook", { account_id: g.id, name: g.name, avatar: g.avatar, secret: { token: g.token, pages } });
-  // Instagram đã liên kết với fanpage thì kết nối luôn bằng token của trang (không hết hạn). Đổi sang trang chưa liên kết thì bỏ Instagram của trang cũ.
-  const ig = await get(`${FB}/${g.id}`, { fields: "instagram_business_account{id,username,profile_picture_url}", access_token: g.token })
-    .then((x) => x.instagram_business_account).catch((e) => { console.error("instagram", String((e as Error).message)); return null; });
-  if (ig) await save("instagram", { account_id: String(ig.id), name: ig.username || "", avatar: ig.profile_picture_url || null, secret: { token: g.token, fb: true } });
-  else if ((await account("instagram"))?.secret.fb) await db("/rest/v1/social_accounts?platform=eq.instagram", { method: "DELETE" });
+  // Instagram đăng bằng token của fanpage mà nó liên kết (không hết hạn). Fanpage đang chọn có Instagram thì dùng luôn;
+  // không có thì giữ Instagram bạn đã chọn ở fanpage khác, miễn là còn quyền.
+  const now = await account("instagram"), from = g.ig ? g : now?.secret.fb ? pages.find((x) => x.ig?.id === now.account_id) : null;
+  if (from) await saveIg(from);
+  else if (now?.secret.fb) await db("/rest/v1/social_accounts?platform=eq.instagram", { method: "DELETE" });
 }
 // Instagram, Threads: token 60 ngày, dùng cho cả đăng nhập và dán token
 async function saveToken(p: Platform, token: string, expires?: number) {
@@ -455,11 +466,13 @@ async function clockState(fnUrl: string): Promise<string> {
 }
 async function overview() {
   const [accs, cfg] = await Promise.all([db("/rest/v1/social_accounts"), db("/rest/v1/social_config?key=like.app:*")]);
+  const pages: Obj[] = (accs as Account[]).find((x) => x.platform === "facebook")?.secret.pages || [];
   return PLATFORMS.map((platform) => {
     const a = (accs as Account[]).find((x) => x.platform === platform), c = (cfg as Obj[]).find((x) => x.key === "app:" + platform)?.value;
     return {
       platform, app_id: c?.id || "", has_secret: !!c?.secret, connected: !!a?.account_id, account_id: a?.account_id || null, name: a?.name || "", avatar: a?.avatar || null, error: a?.error || null,
-      pages: platform === "facebook" ? (a?.secret.pages || []).map((x: Obj) => ({ id: x.id, name: x.name })) : undefined,
+      pages: platform === "facebook" ? pages.map((x) => ({ id: x.id, name: x.name })) : undefined,
+      igs: platform === "instagram" ? pages.filter((x) => x.ig).map((x) => ({ id: x.ig.id, name: x.ig.name, page: x.name })) : undefined,
     };
   });
 }
@@ -511,6 +524,11 @@ Deno.serve(async (req) => {
         const pages = (await account("facebook"))?.secret.pages || [], g = pages.find((x: Obj) => x.id === b.id);
         if (!g) throw new Stop("Không tìm thấy fanpage này, hãy kết nối lại");
         await savePage(g, pages); return json({ ok: true });
+      }
+      case "pick_ig": {
+        const g = ((await account("facebook"))?.secret.pages || []).find((x: Obj) => x.ig && x.ig.id === b.id);
+        if (!g) throw new Stop("Không tìm thấy Instagram này, hãy kết nối lại Facebook");
+        await saveIg(g); return json({ ok: true });
       }
       case "disconnect": await db("/rest/v1/social_accounts?platform=eq." + p, { method: "DELETE" }); return json({ ok: true });
       case "boards": {
