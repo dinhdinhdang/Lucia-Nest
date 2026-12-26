@@ -125,8 +125,13 @@ async function finishAuth(p: Platform, code: string, redirect_uri: string) {
   if (p === "facebook") {
     const s = await postForm(`${FB}/oauth/access_token`, { client_id: a.id, client_secret: a.secret, redirect_uri, code });
     const l = await postForm(`${FB}/oauth/access_token`, { grant_type: "fb_exchange_token", client_id: a.id, client_secret: a.secret, fb_exchange_token: s.access_token });
-    const r = await get(`${FB}/me/accounts`, { fields: "id,name,access_token,picture{url}", limit: 100, access_token: l.access_token });
-    const pages = (r.data || []).filter((x: Obj) => x.access_token).map((x: Obj) => ({ id: x.id, name: x.name, token: x.access_token, avatar: x.picture?.data?.url || null }));
+    const fields = "id,name,access_token,picture{url}", list: Obj[] = (await get(`${FB}/me/accounts`, { fields, limit: 100, access_token: l.access_token })).data || [];
+    // Fanpage nằm trong trang quản lý tài sản doanh nghiệp không có trong me/accounts: lấy id từ quyền vừa cấp (chỉ có khi chọn từng Trang) rồi hỏi riêng
+    const dbg = await get(`${FB}/debug_token`, { input_token: l.access_token, access_token: `${a.id}|${a.secret}` }).catch((e) => { console.error("debug_token", String((e as Error).message)); return {}; });
+    const ids = new Set<string>((dbg.data?.granular_scopes || []).filter((x: Obj) => String(x.scope).startsWith("pages_")).flatMap((x: Obj) => (x.target_ids || []).map(String)));
+    for (const x of list) ids.delete(String(x.id));
+    list.push(...(await Promise.all([...ids].map((id) => get(`${FB}/${id}`, { fields, access_token: l.access_token }).catch((e) => { console.error("page", id, String((e as Error).message)); return null; })))).filter((x) => x));
+    const pages = list.filter((x: Obj) => x.access_token).map((x: Obj) => ({ id: x.id, name: x.name, token: x.access_token, avatar: x.picture?.data?.url || null }));
     if (!pages.length) throw new Stop("Không thấy fanpage nào. Khi Facebook hỏi, hãy chọn đúng fanpage và cho phép hết các quyền");
     const old = (await account(p))?.account_id, g = pages.length === 1 ? pages[0] : pages.find((x: Obj) => x.id === old); // kết nối lại thì giữ fanpage đang dùng
     if (g) return savePage(g, pages);
