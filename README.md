@@ -21,6 +21,7 @@ Mở file `index.html` bằng trình duyệt (Chrome, Edge, Safari) là chạy.
 - `social.js` – Đăng bài trong Admin (soạn bài, AI viết nội dung + hashtag, đăng ngay hoặc hẹn giờ lên 6 trang mạng xã hội)
 - `supabase/social.sql` – bảng bài đăng, tài khoản và đồng hồ hẹn giờ
 - `supabase/functions/social/index.ts` – hàm trên Supabase giữ kết nối và đăng bài
+- `tieng-anh/` – trang học tiếng Anh đi làm, chạy riêng, không dính tới cửa hàng. Mở ở `/tieng-anh/`
 - `viral-worker/` – máy thu thập chạy trên máy tính của bạn (Python + Edge/Chrome)
 - `supabase/functions/ai/index.ts` – hàm AI trên Supabase: dịch phụ đề, đọc chữ Trung (Claude), giọng đọc tiếng Việt (Google Cloud)
 
