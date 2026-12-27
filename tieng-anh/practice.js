@@ -134,7 +134,7 @@ function pairV() {
   const back = off ? `<div class="row"><button data-a="prB">Đưa lại ${off} cặp đã bỏ</button></div>` : "";
   if (!x) return head + `<div class="card end">${cat(!q.length ? "smug" : ui.pn >= 8 ? "ok" : ui.pn >= 5 ? "smug" : "shock")}<div class="stackv"><h2>${q.length ? `Đúng ${ui.pn || 0} trên ${q.length} cặp` : "Bạn đã bỏ hết các cặp"}</h2><p>${q.length ? "Cặp nghe sai sẽ quay lại trước ở lượt sau." : "Đưa lại để luyện tiếp nhé."}</p>${q.length ? `<div class="row"><button class="hot" data-a="prR">Lượt mới</button></div>` : ""}${back}</div></div></section>`;
   const done = ui.pa != null, btn = k => `<button class="pair ${done ? (k === x.a ? "yes" : k === ui.pa ? "no" : "") : ""}" data-a="prA" data-k="${k}" ${done ? "disabled" : ""}><b>${x.p[k]}</b><span>${x.p[k + 1]}</span></button>`;
-  return head + `<p>Nghe rồi chọn đúng từ. Mỗi câu đổi một giọng.</p><div class="bar"><i style="width:${100 * i / q.length}%"></i></div>
+  return head + `<p>Nghe rồi chọn đúng từ.</p><div class="bar"><i style="width:${100 * i / q.length}%"></i></div>
   <div class="card stackv"><div class="row">${cone("prP")}<p>${done ? ui.pa === x.a ? "<b class=\"hit\">Đúng rồi.</b>" : `Chưa đúng, từ vừa đọc là <b class="hit">${x.p[x.a]}</b>.` : "Bấm loa để nghe"}</p></div><div class="pairs">${btn(0)}${btn(2)}</div>
   ${done ? `<div class="res"><div class="row"><button data-a="prS" data-k="0">Nghe ${x.p[0]}</button><button data-a="prS" data-k="2">Nghe ${x.p[2]}</button><button class="hot" data-a="prN">Cặp tiếp</button></div><div class="row"><button class="small" data-a="prX">Hai từ nghe y nhau, bỏ cặp này</button></div></div>` : ""}</div>${back}</section>`;
 }

@@ -61,14 +61,41 @@ const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(na
 const here = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
 const rate = () => +get("rate", 0.85);
 function coneOn(b) { $$(".cone").forEach(c => c.classList.toggle("play", b)); document.body.classList.toggle("talking", b); }
-function stopVoice() { turn++; try { if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); cutAt = Date.now(); } } catch { } coneOn(false); }
-async function speak(text, who = "B", r = rate()) {
-  stopVoice(); const me = turn; text = nm(text); coneOn(true); let ok = false;
-  lastSaid = [text, who, r];
-  ok = await deviceSpeak(text, who, r, me);
+/* Giọng thu sẵn (thư mục a/, thu bằng Kokoro-82M, giấy phép Apache 2.0) phát qua thẻ audio, nên không phụ thuộc giọng của máy.
+   Câu nào không có file thì mới dùng giọng của máy. SND là danh sách mã file công khai, SND_MY là file nằm trong gói bài riêng. */
+const sndKey = s => {
+  s = String(s).toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9%$']+/g, " ").trim(); let a = 0x811c9dc5, b = 0x1000193;
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193) >>> 0; b = Math.imul(b + c, 0x5bd1e995) >>> 0; b = (b ^ b >>> 13) >>> 0; }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0").slice(0, 4);
+};
+const sndHas = new Set((window.SND || "").match(/.{12}/g) || []), sndUrl = {}, AU = new Audio(); let auEnd = null, sndLog = [];
+AU.preload = "auto"; AU.setAttribute("playsinline", "");
+const session = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch { } };
+const note = t => { sndLog.push(t); if (sndLog.length > 6) sndLog.shift(); const e = $("#sndlog"); if (e) e.textContent = sndLog.join("\n"); };
+function sndSrc(text) {
+  const k = sndKey(text), my = window.SND_MY?.[k];
+  if (my) return sndUrl[k] ||= URL.createObjectURL(new Blob([Uint8Array.from(atob(my), c => c.charCodeAt(0))], { type: "audio/mpeg" }));
+  return sndHas.has(k) ? "a/" + k + ".mp3" : null;
+}
+/* true: đọc xong, false: bị ngắt, null: file không phát được */
+function fileSpeak(src, r) {
+  return new Promise(res => {
+    let last = -1, still = 0; const watch = setInterval(() => { if (AU.currentTime === last) { if (++still > 15) fin(null, "file đứng im"); } else { last = AU.currentTime; still = 0; } }, 500);
+    const fin = (v, why) => { if (auEnd !== fin) return; auEnd = null; clearInterval(watch); AU.onended = AU.onerror = null; if (v !== false) note(v ? `File thu sẵn: phát xong ${AU.currentTime.toFixed(1)} giây` : "File thu sẵn: lỗi " + why); else AU.pause(); if (v === null) AU.pause(); res(v); };
+    auEnd = fin; AU.onended = () => fin(true); AU.onerror = () => fin(null, "tải file, mã " + (AU.error?.code || "?"));
+    AU.src = src; AU.defaultPlaybackRate = AU.playbackRate = r; AU.preservesPitch = true; AU.volume = 1; AU.muted = false;
+    AU.play()?.catch(e => fin(null, e.name));
+  });
+}
+function stopVoice() { turn++; auEnd?.(false); try { if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); cutAt = Date.now(); } } catch { } session("auto"); coneOn(false); }
+async function speak(text, who = "B", r = rate(), only) {
+  stopVoice(); const me = turn; text = nm(text); coneOn(true); let ok = null; session("playback");
+  lastSaid = [text, who, r]; const src = only === "may" ? null : sndSrc(text);
+  if (src) ok = await fileSpeak(src, r);
+  if (ok === null && me === turn && only !== "file") { ok = await deviceSpeak(text, who, r, me); if (me === turn) note(ok ? "Giọng của máy: báo đã đọc xong" : "Giọng của máy: không đọc được"); }
   if (me === turn) { coneOn(false); if (!ok) (IOS ? hearBar("no") : toast("Chưa phát được tiếng. Kiểm tra âm lượng, hoặc mở trang bằng Chrome.")); }
   if (ok && me === turn) askHear();
-  return ok && me === turn;
+  return !!ok && me === turn;
 }
 function deviceSpeak(text, who, r, me) {
   return new Promise(res => {
@@ -92,11 +119,13 @@ function deviceSpeak(text, who, r, me) {
 /* ---------- kiểm tra tiếng ----------
    Trang không biết loa có kêu thật không, nên trên iPhone hỏi một lần rồi nhớ theo máy. */
 let lastSaid = null;
-function askHear() { if (IOS && !here("el-hear") && !$("#hear") && !live) hearBar("ask"); }
+function askHear() { if (IOS && !here("el-hear") && !$("#hear")) hearBar("ask"); }
 function hearBar(m) {
   let b = $("#hear"); if (!b) { b = document.createElement("div"); b.id = "hear"; b.setAttribute("role", "status"); document.body.append(b); }
   b.innerHTML = m === "ask" ? `<p>Bạn có nghe tiếng không?</p><div class="row"><button class="hot" data-a="hearY">Có nghe</button><button data-a="hearN">Không nghe</button></div>`
-    : `<p><b>Vẫn chưa nghe?</b></p><ol>${IOS ? "<li>Tắt chế độ im lặng của iPhone: gạt nút bên trái máy, hoặc bấm hình cái chuông trong Trung tâm điều khiển.</li>" : ""}<li>Bấm nút tăng âm lượng trong lúc đang đọc.</li><li>Tắt Bluetooth, vì tiếng có thể đang phát ra tai nghe hay loa khác.</li><li>Mở trang bằng Chrome hoặc Safari, đừng mở trong Zalo hay Facebook.</li></ol><div class="row"><button class="hot" data-a="hearAgain">Đọc lại</button><button data-a="hearY">Nghe được rồi</button></div>`;
+    : `<p><b>Thử tiếng</b></p><p class="small">Bấm từng nút và nghe thử. Trong lúc đọc, bấm nút tăng âm lượng của máy.</p><div class="row"><button class="hot" data-a="sndT" data-v="file">Thử giọng thu sẵn</button><button data-a="sndT" data-v="may">Thử giọng của máy</button></div>
+    <pre id="sndlog" class="small" style="white-space:pre-wrap;margin:0;font:inherit;font-size:14px"></pre><details><summary>Cả hai đều im?</summary><ol>${IOS ? "<li>Tắt chế độ im lặng của iPhone: gạt nút bên trái máy, hoặc bấm hình cái chuông trong Trung tâm điều khiển.</li>" : ""}<li>Tắt Bluetooth, vì tiếng có thể đang phát ra tai nghe hay loa khác.</li><li>Mở trang bằng Safari hoặc Chrome, đừng mở trong Zalo hay Facebook.</li><li>Chụp màn hình khung này rồi gửi trong chat với Claude.</li></ol></details><div class="row"><button data-a="hearY">Đóng</button></div>`;
+  const l = $("#sndlog"); if (l) l.textContent = sndLog.join("\n") || "Chưa thử lần nào.";
 }
 const again = () => { const [t, w, r] = lastSaid || ["Can you hear me now?", "B", rate()]; speak(t, w, r); };
 
@@ -206,7 +235,7 @@ function home() {
   <section class="wrap wide grid">${newsV()}${pathCard()}${TOPICS.map(([id, t]) => `<div class="card topic"><h2 style="background:var(--${ICON[id][0]})">${ICON[id][1]}${esc(t)}</h2><div>${LONG.filter(x => x.topic === id).map(lesRow).join("")}</div></div>`).join("")}${moreHome()}</section>
   <section class="wrap wide" style="padding-top:0"><details class="card"><summary>Cài đặt giọng đọc và màu lông Mini</summary><div class="row">
   <button data-a="hearHelp">Thử tiếng</button>${rateSel()}<label for="coat">Mini</label><select id="coat" data-c="coat3">${[["tam", "Tam thể"], ["trang", "Trắng, kính râm"], ["cam", "Mướp cam"], ["den", "Mèo đen"]].map(([v, t]) => `<option value="${v}" ${get("coat3", "tam") === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-  <p class="soft small" style="margin-top:10px">Trang dùng giọng đọc có sẵn trên máy bạn nên mỗi máy nghe hơi khác. Tiến độ lưu trong trình duyệt này, xóa dữ liệu trình duyệt là mất.</p></details></section>`;
+  <p class="soft small" style="margin-top:10px">Trang đọc bằng giọng thu sẵn. Câu bạn tự thêm thì dùng giọng của máy.</p></details></section>`;
 }
 const rateSel = () => `<select id="rate" data-c="rate" aria-label="Tốc độ đọc">${[[.7, "Chậm 0.7"], [.85, "Vừa 0.85"], [1, "Thật 1.0"], [1.15, "Nhanh 1.15"]].map(([v, t]) => `<option value="${v}" ${v === rate() ? "selected" : ""}>${t}</option>`).join("")}</select>`;
 
@@ -342,8 +371,9 @@ function speakV() {
 /* ---------- hành động ---------- */
 const A = {
   hearY: () => { here("el-hear", "1"); $("#hear")?.remove(); },
-  hearN: () => { hearBar("no"); stopAuto(); again(); },
-  hearAgain: () => again(), hearHelp: () => { hearBar("no"); again(); },
+  hearN: () => { stopAuto(); stopVoice(); hearBar("no"); },
+  sndT: b => { stopAuto(); speak("Can you hear me now?", "B", 1, b.dataset.v); },
+  hearAgain: () => again(), hearHelp: () => { stopAuto(); stopVoice(); hearBar("no"); },
   say: b => { stopAuto(); if (b.classList.contains("play")) return stopVoice(); speak(b.dataset.t, b.dataset.w || "B", b.dataset.r ? +b.dataset.r : rate()); },
   full: b => { put("full", b.dataset.v ? 1 : 0); pane(); },
   check: () => {
